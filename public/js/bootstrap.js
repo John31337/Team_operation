@@ -1,0 +1,1 @@
+loadWorkspace().then(() => window.loadSoftwareDownload?.());

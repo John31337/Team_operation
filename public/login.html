@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#07112c" />
+  <title>登录 · ZOO TEAM!</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f3f6fa;color:#192b42;font:15px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.card{width:min(420px,100%);padding:34px;background:#fff;border:1px solid #e4eaf1;border-radius:18px;box-shadow:0 18px 50px #172b4212}.brand{display:flex;align-items:center;gap:12px;margin-bottom:27px;font-size:18px;font-weight:700}.mark{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#3577e5;color:#fff;font-size:21px}.eyebrow{margin:0;color:#718197;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}.card h1{margin:5px 0 22px;font-size:25px}.field{display:grid;gap:7px;margin:15px 0}.field label{font-size:13px;font-weight:650;color:#53667c}.field input{height:45px;border:1px solid #dce4ed;border-radius:9px;padding:0 12px;color:#243b55;font:inherit;outline:none}.field input:focus{border-color:#8db5f2;box-shadow:0 0 0 3px #e7f0ff}.submit{width:100%;height:45px;margin-top:8px;border:0;border-radius:9px;background:#3577e5;color:white;font:inherit;font-weight:700;cursor:pointer}.submit:disabled{opacity:.65;cursor:wait}.error{min-height:23px;margin:12px 0 0;color:#bd5550;font-size:13px}.foot{margin:20px 0 0;color:#8592a1;font-size:12px;text-align:center}
+  </style>
+  <style>
+    body{position:relative;isolation:isolate;background:radial-gradient(ellipse at 18% 15%,rgba(181,207,255,.58),transparent 34%),radial-gradient(ellipse at 88% 86%,rgba(203,224,255,.62),transparent 32%),#f2f5fa}
+    body:before{position:fixed;inset:0;z-index:-1;background:linear-gradient(135deg,rgba(255,255,255,.52),transparent 45%);content:""}
+    .card{width:min(440px,100%);padding:38px 40px;background:rgba(255,255,255,.94);border-color:rgba(224,232,243,.95);border-radius:24px;box-shadow:0 28px 80px rgba(34,57,92,.13)}
+    .brand{gap:13px;margin-bottom:31px;font-size:19px;letter-spacing:-.02em}.mark{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#5a8eff,#3e6de1);box-shadow:0 8px 18px rgba(56,106,223,.24)}
+    .eyebrow{letter-spacing:.11em;color:#7488a5}.card h1{margin:7px 0 25px;font-size:28px;letter-spacing:-.035em;color:#172b46}
+    .field{gap:8px;margin:17px 0}.field label{font-size:13px;color:#506680}.field input{height:49px;border-radius:11px;border-color:#dfe7f1;background:#fbfcfe;padding:0 14px;transition:.16s}.field input:focus{background:#fff;border-color:#8eaff0;box-shadow:0 0 0 4px rgba(76,124,229,.11)}
+    .submit{height:49px;margin-top:11px;border-radius:11px;background:linear-gradient(135deg,#4d7df0,#3c68dc);box-shadow:0 8px 18px rgba(54,101,215,.2);transition:transform .15s,box-shadow .15s}.submit:hover{transform:translateY(-1px);box-shadow:0 11px 22px rgba(54,101,215,.25)}
+    .error{font-size:13px}.foot{margin:23px 0 0;font-size:13px;color:#7c8ca1}.foot a{color:#3768cf;font-weight:650;text-decoration:none}.foot a:hover{text-decoration:underline}
+    @media(max-width:520px){body{padding:17px}.card{padding:30px 24px;border-radius:20px}.card h1{font-size:26px}}
+  </style>
+  <style>
+    body{background:radial-gradient(ellipse at 80% 12%,rgba(70,100,235,.42),transparent 34%),radial-gradient(ellipse at 12% 90%,rgba(33,166,207,.17),transparent 30%),linear-gradient(135deg,#06102a,#112a65 58%,#193c8a);color:#f3f6ff}
+    body:before{background:linear-gradient(135deg,rgba(255,255,255,.06),transparent 48%)}
+    .card{background:linear-gradient(145deg,rgba(13,25,57,.96),rgba(11,20,46,.96));border-color:rgba(163,184,255,.19);box-shadow:0 28px 90px rgba(2,8,25,.42),inset 0 1px rgba(255,255,255,.06);color:#f3f6ff}
+    .brand{color:#fff}.mark{background:linear-gradient(145deg,#6994ff,#3f6feb);box-shadow:0 8px 24px rgba(60,106,246,.38)}
+    .eyebrow{color:#9aafe3}.card h1{color:#f3f6ff}.field label{color:#bcc9e7}
+    .field input{color:#f4f7ff;background:#091632;border-color:rgba(155,176,232,.23)}
+    .field input:focus{background:#0c1b3b;border-color:#7296ff;box-shadow:0 0 0 4px rgba(76,124,229,.2)}
+    .submit{background:linear-gradient(135deg,#5c86ff,#3d68ed);box-shadow:0 8px 24px rgba(54,101,215,.34)}
+    .error{color:#ff9b9b}.foot{color:#9aaaca}.foot a{color:#9cb7ff}
+    .auth-language-select{position:fixed;top:18px;right:20px;height:38px;padding:0 10px;border:1px solid rgba(163,184,255,.25);border-radius:9px;background:rgba(13,25,57,.88);color:#e6edff;font:inherit;font-size:13px}
+  </style>
+</head>
+<body>
+  <select class="auth-language-select" id="languageSelector" aria-label="Language / 语言"><option value="zh-CN">中文</option><option value="en">English</option></select>
+  <main class="card">
+    <div class="brand"><span class="mark">🐾</span><span>ZOO TEAM!</span></div>
+    <p class="eyebrow">动物园团队工作区</p>
+    <h1>登录</h1>
+    <form id="loginForm">
+      <div class="field"><label for="loginId">账号ID</label><input id="loginId" name="id" autocomplete="username" required autofocus /></div>
+      <div class="field"><label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" required /></div>
+      <button class="submit" type="submit">登录</button>
+      <p id="error" class="error" role="alert"></p>
+    </form>
+    <p class="foot"><a href="/register.html">注册普通用户账号</a></p>
+  </main>
+  <script src="/js/i18n.js?v=9"></script>
+  <script>
+    fetch('/api/session',{cache:'no-store'}).then(response=>response.ok?response.json():null).then(session=>{if(session?.authenticated)location.replace('/workspace.html')}).catch(()=>{});
+    document.getElementById('loginForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const form=event.currentTarget, button=form.querySelector('button'), error=document.getElementById('error');
+      button.disabled=true; error.textContent='';
+      try {
+        const response=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:form.elements.id.value.trim(),password:form.elements.password.value})});
+        const result=await response.json();
+        if(!response.ok) throw new Error(result.error||'登录失败。');
+        if(result.token) localStorage.setItem('team-ops-session',result.token);
+        location.replace('/workspace.html');
+      } catch (e) { error.textContent=e.message||'无法连接到服务器。'; button.disabled=false; }
+    });
+  </script>
+</body>
+</html>
