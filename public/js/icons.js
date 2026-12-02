@@ -5,6 +5,8 @@
     devices: '<path d="M12.22 2h-.44a2 2 0 0 0-1.99 1.78l-.2 1.62a8.03 8.03 0 0 0-1.72.99l-1.56-.62a2 2 0 0 0-2.45.91l-.22.38a2 2 0 0 0 .46 2.57l1.27 1.02a8.24 8.24 0 0 0 0 1.98L4.1 13.65a2 2 0 0 0-.46 2.57l.22.38a2 2 0 0 0 2.45.91l1.56-.62c.52.41 1.1.75 1.72.99l.2 1.62A2 2 0 0 0 11.78 21h.44a2 2 0 0 0 1.99-1.78l.2-1.62a8.03 8.03 0 0 0 1.72-.99l1.56.62a2 2 0 0 0 2.45-.91l.22-.38a2 2 0 0 0-.46-2.57l-1.27-1.02a8.24 8.24 0 0 0 0-1.98l1.27-1.02a2 2 0 0 0 .46-2.57l-.22-.38a2 2 0 0 0-2.45-.91l-1.56.62a8.03 8.03 0 0 0-1.72-.99l-.2-1.62A2 2 0 0 0 12.22 2Z"/><circle cx="12" cy="12" r="3"/>',
     admin: '<path d="M12 3.2 19 6v5.1c0 4.5-2.7 7.7-7 9.7-4.3-2-7-5.2-7-9.7V6z"/><path d="M9 12h6M12 9v6"/>',
     statistics: '<path d="M4 19.5h16"/><rect x="5.2" y="11.5" width="3.2" height="6" rx=".8"/><rect x="10.4" y="7.5" width="3.2" height="10" rx=".8"/><rect x="15.6" y="4.5" width="3.2" height="13" rx=".8"/>',
+    chat: '<path d="M4 5h16v11H10l-6 4zM8 9h8M8 12h5"/>',
+    meeting: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/>',
     search: '<circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.4 15.4 4.3 4.3"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.4 2.4 0 1 1 4.1 1.7c-1.1 1-1.8 1.4-1.8 2.8M12 17.1h.01"/>',
     menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
@@ -45,6 +47,7 @@
 
   function iconFor(button) {
     if (button.classList.contains('fill-handle')) return '';
+    if (button.closest('.overview-month-navigation')) return '';
     if (button.hasAttribute('data-project-info-view')) return '';
     if (button.hasAttribute('data-view-unit-updates')) return '';
     const meta = attr(button), text = (button.innerText || button.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase(), value = `${meta} ${text}`;
@@ -119,7 +122,7 @@
   function decorate() {
     document.querySelectorAll('.nav button').forEach(button => {
       const view = button.dataset.view;
-      const name = view === 'overview' ? 'overview' : view === 'projects' ? 'projects' : view === 'devices' ? 'devices' : view === 'admin' ? 'admin' : 'statistics';
+      const name = button.id === 'chatNav' ? 'chat' : button.id === 'meetingNav' ? 'meeting' : view === 'overview' ? 'overview' : view === 'projects' ? 'projects' : view === 'devices' ? 'devices' : view === 'admin' ? 'admin' : 'statistics';
       const host = button.querySelector('.nav-icon');
       if (host && !host.querySelector('[data-svg-icon]')) host.innerHTML = iconMarkup(name, 'nav-svg');
     });

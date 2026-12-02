@@ -1,6 +1,5 @@
 (() => {
   const translations = {
-    'Team Operations': 'ZOO TEAM!',
     'Workspace': '工作区',
     'Sample operations team': '示例运营团队',
     'Sample operations team⌄': '示例运营团队⌄',
@@ -480,10 +479,6 @@
     'Standard parts number starts at': '标准件编号起始值',
     'Purchased parts number starts at': '外购件编号起始值',
     'Special requirements': '特殊要求',
-    'Engineering': '工程部',
-    'Design': '设计部',
-    'Delivery': '交付部',
-    'Operations': '运营部',
   };
 
   const reverseTranslations = Object.create(null);
@@ -491,12 +486,13 @@
     if (!reverseTranslations[chinese]) reverseTranslations[chinese] = english;
   }
   const chineseToEnglish = {
-    '管理': 'Administration', '管理员': 'Administrator', '头儿': 'Team lead', '设计师': 'Designer',
+    '管理': 'Administration', '管理员': 'Administrator', '队长': 'Team lead', '设计师': 'Designer',
     '运营': 'Operations', '运营 ': 'Operations ', '概览': 'Overview', '欢迎回来，': 'Welcome back, ',
     '查看项目状态，安排下一步工作，让每个任务都有清晰的负责人。': 'Track project status, plan the next steps, and keep every task clearly assigned.',
+    '每日工作量': 'Daily workload', '按设备接收日期统计拆图张数': 'Drawing sheets by device receipt date',
     '月份工作量统计': 'Monthly workload', '本月': 'This month',
     '团队正在拆的设备': 'Devices currently in progress for the team', '团队正在拆的设备 ': 'Devices currently in progress for the team ',
-    '本人': 'Me', '本月拆图张数': 'Sheets drawn this month', '小计': 'Subtotal',
+    '本人': 'Me', '拆图张数': 'Sheets drawn', '上个月': 'Previous month', '下个月': 'Next month', '小计': 'Subtotal',
     '台设备': ' devices', '个已完成单元': ' completed units', '台设计设备': ' design devices', '个设计单元': ' design units',
     '管理员尚未上传专用软件。': 'The administrator has not uploaded team software yet.',
     '出图软件': 'Drawing software', 'CATIA版本': 'CATIA version', '例如 CAD': 'e.g., CAD', '例如 V5-6R2024': 'e.g., V5-6R2024',
@@ -504,7 +500,21 @@
     '开始日期 ': 'Start date ', '结束日期 ': 'End date ', '项目 ': 'Project ', '设备 ': 'Device ',
     '导出项目': 'Project to export', '请选择项目': 'Select a project', '项目时间（自动计算）': 'Project dates (calculated automatically)',
     '选择项目后自动计算': 'Calculated automatically after selecting a project', '出图组别': 'Drawing group',
-    '例如 CATIA 2018': 'e.g., CATIA 2018', '例如 二组': 'e.g., Group 2', '导出 Excel': 'Export to Excel',
+    '例如 CATIA 2018': 'e.g., CATIA 2018', '例如 二组': 'e.g., 二组', '导出 Excel': 'Export to Excel',
+    '账户状态': 'Account status', '激活': 'Active', '禁止': 'Disabled',
+    '账号注册后须经管理员激活。': 'An administrator must activate your account after registration.',
+    '注册成功，请等待管理员激活后再登录。': 'Registration successful. Wait for an administrator to activate your account before signing in.',
+    '账号尚未激活，请联系管理员。': 'Your account is inactive. Contact an administrator.',
+    '账户状态已更新。': 'Account status updated.', '账户状态无效。': 'Invalid account status.',
+    '当前服务尚未加载账户状态功能，请重启本地服务后刷新页面。': 'The running server has not loaded account status support. Restart the local server and refresh the page.',
+    '服务返回了无法识别的数据。': 'The server returned an unexpected response.',
+    '不能禁止当前登录的账户。': 'You cannot disable the account you are signed into.',
+    '至少保留一个已激活的管理员账户。': 'Keep at least one active administrator account.',
+    '在这里维护人员岗位、部门、账户权限、状态和密码。': 'Manage staff roles, departments, account access, status, and passwords here.',
+    '所属团队': 'Owning team', '请选择所属团队': 'Select the owning team',
+    '你的账号尚未分配部门，无法创建设备。': 'Your account needs a department before you can create a device.',
+    '导出设备 Excel': 'Export device to Excel', '导出已保存的设备数据': 'Export saved device data',
+    '导出设备 Excel 失败。': 'Could not export the device to Excel.',
     '请先选择项目；导出范围仅包含所选项目的设备和单元。': 'Select a project first. The export includes only that project’s devices and units.',
     '只记录本批数据中包含的单元。新增单元会加入设备；更新已有单元会替换其张数和负责设计人员。单击单元格显示蓝色填充柄，再向下拖动即可填充多行。保存后，已完成的设备会重新打开。': 'Record only the units included in this batch. New units are added to the device; updating existing units replaces their sheet counts and assigned designers. Click a cell to show the blue fill handle, then drag it down to fill multiple rows. Saving reopens a completed device.',
     '新增此前不存在的单元。': 'Add units that are not already on the device.',
@@ -551,9 +561,9 @@
     '账号已创建，并已添加到人员资料。': 'Account created and added to staff profiles.',
     '人员部门已更新。': 'Staff department updated.', '保存工作区设置': 'Save workspace settings',
     '请选择': 'Select', '新输入项': 'New field', '未分配部门': 'Unassigned department',
-    '动物园团队工作区': 'ZOO TEAM WORKSPACE', '中文': 'Chinese', '查看项目': 'View projects',
-    '登录': 'Sign in', '注册': 'Register', '登录 · ZOO TEAM!': 'Sign in · ZOO TEAM!',
-    '注册账号 · ZOO TEAM!': 'Create account · ZOO TEAM!', '密码': 'Password',
+    '动物园团队工作区': 'ZOO TEAM！ · WORKSPACE', '中文': 'Chinese', '查看项目': 'View projects',
+    '登录': 'Sign in', '注册': 'Register', '登录 · ZOO TEAM！': 'Sign in · ZOO TEAM！',
+    '注册账号 · ZOO TEAM！': 'Create account · ZOO TEAM！', '密码': 'Password',
     '注册普通用户账号': 'Register a standard user account', '注册账号': 'Create account',
     '确认密码': 'Confirm password', '新注册账号默认为普通用户。': 'New accounts default to standard user access.',
     '返回登录': 'Back to sign in', '登录失败。': 'Sign-in failed.', '注册失败。': 'Registration failed.',
@@ -564,20 +574,6 @@
     '当前没有正在拆分的设备。': 'No devices currently in progress.',
     '没有符合筛选条件的统计数据。': 'No statistics match these filters.'
   };
-
-  const departmentNames = {
-    '设计部': 'Design Department', '工程部': 'Engineering Department',
-    '交付部': 'Delivery Department', '管理部': 'Administration Department', '运营部': 'Operations Department'
-  };
-
-  function translateDepartmentName(source) {
-    const match = source.match(/^(设计部|工程部|交付部|管理部|运营部)(\s*\d+)?$/);
-    if (match) return `${departmentNames[match[1]]}${match[2] ? ` ${match[2].trim()}` : ''}`;
-    const english = source.match(/^(Design|Engineering|Delivery|Administration|Operations)(?: Department)?(\s*\d+)?$/);
-    if (!english) return source;
-    const names = { Design: '设计部', Engineering: '工程部', Delivery: '交付部', Administration: '管理部', Operations: '运营部' };
-    return `${names[english[1]]}${english[2] ? english[2].trim() : ''}`;
-  }
 
   const textSources = new WeakMap();
   const attributeSources = new WeakMap();
@@ -617,11 +613,9 @@
         if (trimmedExact) return `${source.slice(0, source.indexOf(trimmedSource))}${trimmedExact}${source.slice(source.indexOf(trimmedSource) + trimmedSource.length)}`;
       }
       let match = source.match(/^团队( · (.+))?$/);
-      if (match) return `Team${match[1] ? ` · ${translateDepartmentName(match[2])}` : ''}`;
+      if (match) return `Team${match[1] ? ` · ${match[2]}` : ''}`;
       match = source.match(/^（(.+)）$/);
-      if (match) return `(${translateDepartmentName(match[1])})`;
-      const departmentName = translateDepartmentName(source);
-      if (departmentName !== source) return departmentName;
+      if (match) return `(${match[1]})`;
       match = source.match(/^(\s*)(\d{4})年(\d{1,2})月(\d{1,2})日(?:\s+(\d{1,2}):(\d{2}))?(\s*)$/);
       if (match) return `${match[1]}${englishDate(match[2], match[3], match[4])}${match[5] ? `, ${englishTime(match[5], match[6])}` : ''}${match[7]}`;
       match = source.match(/^(\s*)(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?(\s*)$/);
@@ -674,11 +668,9 @@
     const exact = translations[source];
     if (exact) return exact;
     let match = source.match(/^Team( · (.+))?$/);
-    if (match) return `团队${match[1] ? ` · ${translateDepartmentName(match[2])}` : ''}`;
+    if (match) return `团队${match[1] ? ` · ${match[2]}` : ''}`;
     match = source.match(/^\((.+)\)$/);
-    if (match) return `（${translateDepartmentName(match[1])}）`;
-    const departmentName = translateDepartmentName(source);
-    if (departmentName !== source) return departmentName;
+    if (match) return `（${match[1]}）`;
     match = source.match(/^This project has (\d+) devices and (\d+) units\. The export will include all devices in the project\.$/);
     if (match) return `当前项目包含 ${match[1]} 台设备、${match[2]} 个单元；导出将包含该项目全部设备。`;
     if (source === 'Select a project to export.') return '请选择要导出的项目。';
@@ -753,11 +745,13 @@
     document.documentElement.lang = language;
     const inputLocale = language === 'en' ? 'en-US' : 'zh-CN';
     document.querySelectorAll('input[type="date"],input[type="datetime-local"],input[type="time"]').forEach(input => {
-      input.lang = inputLocale;
-      input.setAttribute('lang', inputLocale);
+      if (input.lang !== inputLocale) input.lang = inputLocale;
       const placeholder = input.closest('.localized-date-field')?.querySelector('.localized-date-placeholder');
       if (placeholder) {
-        const syncPlaceholder = () => { placeholder.textContent = language === 'en' && !input.value ? 'MM/DD/YYYY' : ''; };
+        const syncPlaceholder = () => {
+          const text = language === 'en' && !input.value ? 'MM/DD/YYYY' : '';
+          if (placeholder.textContent !== text) placeholder.textContent = text;
+        };
         syncPlaceholder();
         if (!input.dataset.localizedDateBound) {
           input.dataset.localizedDateBound = 'true';

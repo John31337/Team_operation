@@ -3,56 +3,137 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="ZOO TEAM project, people, and workload management" />
+  <meta name="description" content="ZOO TEAM！ project, people, and workload management" />
   <meta name="theme-color" content="#07112c" />
-  <title>ZOO TEAM!</title>
+  <title>ZOO TEAM！</title>
   <link rel="stylesheet" href="/css/workspace.css?v=134" />
-  <link rel="stylesheet" href="/css/project-requirements.css?v=4" />
-  <link rel="stylesheet" href="/css/device-editor.css?v=66" />
+  <link rel="stylesheet" href="/css/project-requirements.css?v=5" />
+  <link rel="stylesheet" href="/css/device-editor.css?v=78" />
 
+  <link rel="stylesheet" href="/css/chat.css?v=19">
+  <script src="/js/chat.js?v=19" defer></script>
+  <script src="/js/chat-voice.js?v=1" defer></script>
+  <script src="/js/chat-unread.js?v=2" defer></script>
+  <script src="/js/chat-notifications.js?v=3" defer></script>
 </head>
 <body>
 <div class="app">
   <aside class="sidebar" id="sidebar">
   <button class="sidebar-collapse-toggle" id="sidebarCollapseToggle" type="button" aria-label="切换导航栏" title="切换导航栏" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
-    <div class="brand"><div class="brand-mark" aria-hidden="true"></div><span class="brand-name">ZOO TEAM!</span></div>
+    <div class="brand"><div class="brand-mark" aria-hidden="true"></div><span class="brand-name">ZOO TEAM！</span></div>
     <div><p class="nav-label">Workspace</p><nav class="nav" id="nav">
       <button class="active" data-view="overview" aria-label="概览" title="概览"><span class="nav-icon" aria-hidden="true"></span><span class="nav-text">Overview</span></button>
       <button data-view="projects" aria-label="项目" title="项目"><span class="nav-icon" aria-hidden="true"></span><span class="nav-text">Projects</span></button>
       <button data-view="devices" aria-label="设备" title="设备"><span class="nav-icon" aria-hidden="true"></span><span class="nav-text">Devices</span></button>
       <button data-view="admin" id="adminNav" class="hidden" aria-label="管理" title="管理"><span class="nav-icon" aria-hidden="true"></span><span class="nav-text">管理</span></button>
       <button data-view="statistics" aria-label="统计" title="统计"><span class="nav-icon" aria-hidden="true"></span><span class="nav-text">Statistics</span></button>
+      <button type="button" id="chatNav" data-view="chat" data-i18n-preserve aria-controls="view-chat" aria-label="聊天" title="聊天"><span class="nav-icon" aria-hidden="true"></span><span class="chat-nav-label"><span class="nav-text">聊天</span><span id="chatUnreadBadge" aria-hidden="true" hidden></span></span></button>
+      <button type="button" id="meetingNav" aria-label="视频会议" title="视频会议"><span class="nav-icon" aria-hidden="true"></span><span class="nav-text">视频会议</span></button>
     </nav></div>
-    <div class="sidebar-bottom"><div class="profile"><div class="avatar">A</div><div><strong data-i18n-preserve>admin</strong><small id="profileRole">管理员</small></div><button class="btn btn-secondary btn-small" id="logoutBtn" type="button">Log out</button></div></div>
+    <div class="sidebar-bottom"><div class="profile"><div class="avatar">—</div><div><strong data-i18n-preserve>—</strong><small id="profileRole"></small></div><button class="btn btn-secondary btn-small" id="logoutBtn" type="button" aria-label="Log out" title="Log out"><span class="logout-label">Log out</span></button></div></div>
   </aside>
   <main class="main">
-    <header class="topbar"><div class="breadcrumb"><span>运营</span>&nbsp; / &nbsp;<strong id="crumb">概览</strong></div><div class="top-actions"><label class="search"><span data-search-icon aria-hidden="true"></span><input id="search" placeholder="搜索项目、设备或人员" aria-label="搜索" /></label><select class="language-select" id="languageSelector" aria-label="Language / 语言"><option value="zh-CN">中文</option><option value="en">English</option></select><button class="theme-toggle" id="themeToggle" type="button" aria-label="切换主题" title="切换主题"><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l-1.42 1.42m11.3-11.3 1.42-1.42"/></svg><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.7 8.7 0 1 0 20.2 15.4Z"/></svg></button><button class="icon-btn" id="helpBtn" aria-label="帮助"></button></div></header>
+    <header class="topbar"><div class="breadcrumb"><span>运营</span>&nbsp; / &nbsp;<strong id="crumb">概览</strong></div><div class="top-actions"><label class="search"><span data-search-icon aria-hidden="true"></span><input id="search" placeholder="搜索项目、设备或人员" aria-label="搜索" /></label><select class="language-select" id="languageSelector" aria-label="Language / 语言"><option value="zh-CN">中文</option><option value="en">English</option></select><button class="theme-toggle" id="themeToggle" type="button" aria-label="切换主题" title="切换主题"><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l-1.42 1.42m11.3-11.3 1.42-1.42"/></svg><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.7 8.7 0 1 0 20.2 15.4Z"/></svg></button><div class="chat-notification-control"><button class="theme-toggle" id="enableChatNotifications" type="button" aria-label="桌面通知" aria-pressed="false" title="开启桌面通知" data-i18n-preserve><svg data-svg-icon="notification" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button><p id="notificationStatus" role="status" hidden></p></div><button class="icon-btn" id="helpBtn" aria-label="帮助"></button></div></header>
     <div class="content">
       <section id="view-overview">
         <div class="page-head"><div><p class="eyebrow" id="sampleLabel">Team workspace</p><h1>Your team at a glance</h1><p class="subtitle">Track delivery, balance unit workloads, and keep device assignments current.</p></div><button class="btn btn-primary" data-action="new-project">＋ New project</button></div>
         <div class="overview-spotlight">
           <section class="welcome-card">
-            <div class="welcome-copy"><p class="eyebrow">ZOO TEAM · WORKSPACE</p><h2>欢迎回来，<span id="overviewGreetingName">管理员</span></h2><p>查看项目状态，安排下一步工作，让每个任务都有清晰的负责人。</p><div class="welcome-actions"><button class="btn btn-primary" data-action="new-project">＋ 新建项目</button><button class="btn btn-secondary" data-view-link="projects">查看项目</button></div></div>
+            <div class="welcome-copy"><p class="eyebrow">ZOO TEAM！ · WORKSPACE</p><h2>欢迎回来，<span id="overviewGreetingName">管理员</span></h2><p>查看项目状态，安排下一步工作，让每个任务都有清晰的负责人。</p><div class="welcome-actions"><button class="btn btn-primary" data-action="new-project">＋ 新建项目</button><button class="btn btn-secondary" data-view-link="projects">查看项目</button></div></div>
             <div class="welcome-art"><span class="welcome-orbit orbit-one"></span><span class="welcome-orbit orbit-two"></span><span class="welcome-avatar" id="overviewHeroAvatar" role="img" aria-label="当前用户头像"></span><span class="welcome-spark spark-one" aria-hidden="true">✦</span><span class="welcome-spark spark-two" aria-hidden="true">✧</span></div>
           </section>
-          <section class="panel monthly-work-card"><div class="panel-head"><div><h2>月份工作量统计</h2><p id="overviewMonthLabel">本月</p></div><span class="panel-symbol">▦</span></div><div class="monthly-work-body" id="overviewMonthlyStats"></div></section>
+          <section data-overview-workload class="panel monthly-work-card"><div class="panel-head"><div><h2>月份工作量统计</h2><p id="overviewMonthLabel" aria-live="polite">本月</p></div><div class="overview-month-navigation"><button type="button" class="btn btn-secondary btn-small" id="overviewPreviousMonth" aria-label="上个月" title="上个月" disabled><span data-i18n-preserve aria-hidden="true">&lt;</span></button><button type="button" class="btn btn-secondary btn-small" id="overviewNextMonth" aria-label="下个月" title="下个月" disabled><span data-i18n-preserve aria-hidden="true">&gt;</span></button></div></div><div class="monthly-work-body" id="overviewMonthlyStats"></div></section>
         </div>
+        <section data-overview-workload class="panel daily-workload-panel">
+          <div class="panel-head"><div><h2>每日工作量</h2><p>按设备接收日期统计拆图张数</p></div></div>
+          <div class="daily-workload" id="overviewDailyWorkload"></div>
+        </section>
         <div class="dashboard-grid">
-          <section class="panel"><div class="panel-head"><div><h2>团队正在拆的设备 <span id="overviewTeamDepartmentLabel" class="overview-department-label"></span></h2><p>按团队显示尚未完成单元的设备及图纸数量</p></div><button class="text-button" data-view-link="devices">查看全部设备</button></div><div class="table-wrap"><table class="overview-projects-table"><colgroup id="overviewTeamDeviceColumns"><col style="width:18%" /><col style="width:22%" /><col style="width:14%" /><col style="width:14%" /><col style="width:32%" /><col style="width:20%" /></colgroup><thead><tr><th>项目编号</th><th>设备编号</th><th>单元数量</th><th>图纸数量</th><th>接收数据时间</th><th id="overviewPersonalSheetsHeader">本人负责的数量</th></tr></thead><tbody id="overviewTeamDevices"></tbody></table></div></section>
-          <section class="panel"><div class="panel-head"><div><h2>Current team workload</h2><p>Unsubmitted sheets and unfinished work grouped by department.</p></div></div><div class="capacity" id="capacity"></div></section>
+          <section data-overview-workload class="panel"><div class="panel-head"><div><h2>团队正在拆的设备 <span id="overviewTeamDepartmentLabel" class="overview-department-label"></span></h2><p>按团队显示尚未完成单元的设备及图纸数量</p></div><button class="text-button" data-view-link="devices">查看全部设备</button></div><div class="table-wrap"><table class="overview-projects-table"><colgroup id="overviewTeamDeviceColumns"><col style="width:18%" /><col style="width:22%" /><col style="width:14%" /><col style="width:14%" /><col style="width:32%" /><col style="width:20%" /></colgroup><thead><tr><th>项目编号</th><th>设备编号</th><th>单元数量</th><th>图纸数量</th><th>接收数据时间</th><th id="overviewPersonalSheetsHeader">本人负责的数量</th></tr></thead><tbody id="overviewTeamDevices"></tbody></table></div></section>
+          <section data-overview-workload class="panel"><div class="panel-head"><div><h2>Current team workload</h2><p>Unsubmitted sheets and unfinished work grouped by department.</p></div></div><div class="capacity" id="capacity"></div></section>
           <section class="panel software-download-panel" id="softwareDownloadPanel"><div class="panel-head"><div><h2>专用软件</h2><p id="softwareDownloadStatus">正在读取软件下载信息…</p></div><a class="btn btn-primary hidden" id="softwareDownloadLink" href="/api/software?download=1">下载专用软件</a></div></section>
         </div>
       </section>
       <section id="view-projects" class="hidden"><div class="page-head"><div><h1>项目</h1><p class="subtitle">查看项目编号、技术要求和项目日志。</p></div><div class="page-head-actions"><button type="button" class="btn btn-secondary" id="refreshProjects" data-refresh-workspace>刷新</button><button class="btn btn-primary" data-action="new-project">＋ 新建项目</button></div></div><div class="section-toolbar project-filter-toolbar"><label class="device-filter-group"><span>开启月份</span><select class="filter-select" id="projectOpenedMonth"><option value="all">全部月份</option></select></label><label class="device-filter-group"><span>项目范围</span><select class="filter-select" id="projectProgressFilter"><option value="all">全选</option><option value="ongoing">正在进行中</option></select></label><div class="toolbar-spacer"></div></div><div class="content-panel"><div class="table-wrap"><table class="project-list-table"><thead><tr><th class="project-priority-col">项目编号</th><th>项目资料</th><th class="project-priority-col">设备数量</th><th class="project-priority-col">总张数</th><th class="project-priority-col">尚未完成数量</th><th class="project-priority-col">开启日期</th><th></th></tr></thead><tbody id="projectRows"></tbody></table></div><div id="projectsPagination"></div></div></section>
       <section id="view-devices" class="hidden"><div class="page-head"><div><h1>Devices</h1><p class="subtitle">Track device screenshots, units, assigned designers, drawing sheets, data receipt, and returns.</p></div><div class="page-head-actions"><button type="button" class="btn btn-secondary" id="refreshDevices" data-refresh-workspace>刷新</button><button class="btn btn-primary" data-action="new-device">＋ Add device</button></div></div><div class="section-toolbar"><label class="device-filter-group"><span>项目编号</span><select class="filter-select" id="deviceProjectFilter"><option value="all">All projects</option></select></label><label class="device-filter-group hidden" id="deviceDepartmentFilterLabel"><span>团队</span><select class="filter-select" id="deviceDepartmentFilter"><option value="all">全部团队</option></select></label><label class="device-filter-group"><span>提交状态</span><select class="filter-select" id="deviceSubmissionFilter"><option value="all">All statuses</option><option value="submitted">Submitted</option><option value="unsubmitted">Not submitted</option></select></label><div class="toolbar-spacer"></div><span id="deviceCount" class="subtitle"></span></div><div class="content-panel"><div class="table-wrap"><table class="device-list-table"><colgroup><col style="width:8%" /><col style="width:21%" /><col style="width:8%" /><col style="width:8%" /><col style="width:15%" /><col style="width:8%" /><col style="width:14%" /><col style="width:10%" /><col style="width:8%" /></colgroup><thead><tr><th>项目</th><th>设备编号</th><th>截图</th><th>设备数量</th><th>总张数 / 单元</th><th>数据更新</th><th>接收数据时间</th><th>拆图用时</th><th></th></tr></thead><tbody id="deviceRows"></tbody></table></div><div id="devicesPagination"></div></div></section>
       <section id="view-admin" class="hidden"><div class="page-head"><div><h1>管理中心</h1><p class="subtitle">管理账户、部门和项目日志输入项。</p></div></div>
-        <section class="content-panel admin-panel" id="adminPeopleSection"><div class="panel-head"><div><h2>用户账户与人员资料</h2><p>在这里维护人员岗位、部门、账户权限和密码。</p></div></div><form id="adminUserForm" class="admin-inline-form"><label>账号ID<input name="id" required minlength="2" maxlength="64" autocomplete="off" /></label><label>临时密码<input name="password" type="password" required minlength="6" /></label><label>账户权限<select name="role"><option value="user">设计师</option><option value="head">头儿</option><option value="admin">管理员</option></select></label><button class="btn btn-primary" type="submit">＋ 添加账号</button></form><div class="table-wrap"><table><thead><tr><th>账号ID</th><th>账户权限</th><th>部门</th><th>创建时间</th><th>操作</th></tr></thead><tbody id="adminUserRows"></tbody></table></div><div id="adminUsersPagination"></div></section>
+        <section class="content-panel admin-panel" id="adminPeopleSection"><div class="panel-head"><div><h2>用户账户与人员资料</h2><p>在这里维护人员岗位、部门、账户权限、状态和密码。</p></div></div><form id="adminUserForm" class="admin-inline-form"><label>账号ID<input name="id" required minlength="2" maxlength="64" autocomplete="off" /></label><label>临时密码<input name="password" type="password" required minlength="6" /></label><label>账户权限<select name="role"><option value="user">设计师</option><option value="head">队长</option><option value="admin">管理员</option></select></label><button class="btn btn-primary" type="submit">＋ 添加账号</button></form><div class="table-wrap"><table><thead><tr><th>账号ID</th><th>账户权限</th><th>账户状态</th><th>部门</th><th>创建时间</th><th>操作</th></tr></thead><tbody id="adminUserRows"></tbody></table></div><div id="adminUsersPagination"></div></section>
         <section class="content-panel admin-panel"><div class="panel-head"><div><h2>部门管理</h2><p>部门信息用于人员资料和设计分配。</p></div></div><form id="departmentForm" class="admin-inline-form"><label>新增部门<input name="department" maxlength="80" required /></label><button class="btn btn-secondary" type="submit">＋ 添加部门</button></form><div id="departmentRows" class="admin-chip-list"></div></section>
         <section class="content-panel admin-panel"><div class="panel-head"><div><h2>项目日志输入项</h2><p>设置普通用户填写项目日志时显示的输入项。</p></div></div><div id="projectNoteFieldRows" class="admin-fields-list"></div><div class="admin-actions"><button class="btn btn-secondary" id="addNoteField" type="button">＋ 添加输入项</button><button class="btn btn-primary" id="saveAdminSettings" type="button">保存工作区设置</button></div></section>
         <section class="content-panel admin-panel"><div class="panel-head"><div><h2>专用软件下载管理</h2><p>管理员可上传或替换工作区首页提供的专用软件安装包。</p></div></div><form id="softwareUploadForm" class="admin-inline-form"><input class="software-file-input" type="file" name="file" accept=".exe,.msi,.zip,.7z,.rar,.dmg,.pkg,application/octet-stream" required aria-label="选择软件安装包" /><button class="btn btn-primary" id="softwareUploadButton" type="button">上传 / 替换软件</button><button class="btn btn-secondary hidden" id="deleteSoftwareButton" type="button">删除当前软件</button><span class="person-email" id="adminSoftwareStatus">尚未上传软件。支持 EXE、MSI、ZIP、7Z、RAR、DMG 或 PKG，最大 500 MB。</span></form></section>
       </section>
+      <section id="view-chat" class="hidden" aria-label="聊天">
+        <p id="connection" role="status">正在连接…</p>
+        <div class="chat-layout">
+          <aside aria-labelledby="contactsTitle">
+            <div class="directory-heading"><h2 id="contactsTitle">通讯录</h2><button type="button" id="newGroup">＋ 建群</button></div>
+            <input id="searchContacts" type="search" placeholder="搜索姓名、账号或群名" aria-label="搜索联系人和群聊">
+            <ul id="contacts" aria-label="联系人和群聊"></ul>
+          </aside>
+          <section aria-labelledby="conversationTitle" class="conversation">
+            <div class="directory-heading">
+              <h2 id="conversationTitle">选择联系人或群聊</h2>
+              <div class="chat-group-actions">
+                <button id="startVoiceCall" type="button" hidden>语音通话</button>
+                <button id="addMembers" type="button" hidden>添加成员</button>
+                <button id="dissolveGroup" type="button" hidden>解散群聊</button>
+              </div>
+            </div>
+            <p id="historyStatus" role="status" hidden>正在加载更早消息…</p>
+            <div id="messages" role="log" aria-label="聊天记录" tabindex="0"></div>
+            <div id="chatMessageMenu" role="menu" aria-label="消息操作" hidden>
+              <button id="quoteChatMessage" type="button" role="menuitem">引用</button>
+              <button id="recallChatMessage" type="button" role="menuitem" hidden>撤回</button>
+            </div>
+            <p id="chatMessageActionStatus" role="status"></p>
+            <form id="compose" hidden>
+              <div id="chatQuoteDraft" hidden>
+                <div id="chatQuotePreview"></div>
+                <button id="removeChatQuote" type="button">取消引用</button>
+              </div>
+              <label for="messageText">消息</label>
+              <textarea id="messageText" name="text" rows="2" maxlength="2000" placeholder="输入消息，或 Ctrl+V 粘贴截图和文件"></textarea>
+              <div id="draftImagePreview" hidden></div>
+              <label id="serverFileField" hidden>
+                服务器上的完整路径（文件或文件夹）
+                <input id="serverFilePath" type="text" placeholder="直接粘贴，例如 E:\文档\项目资料" spellcheck="false" autocomplete="off" dir="auto">
+              </label>
+              <div class="compose-actions">
+                <input id="attachment" name="file" type="file" class="visually-hidden">
+                <label for="attachment" class="attachment-picker" title="选择附件">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 12.5l5.8-5.8a2.5 2.5 0 113.5 3.5l-7.5 7.5a4 4 0 11-5.7-5.7l8.3-8.3"/></svg>
+                  添加附件
+                </label>
+                <input id="folderAttachment" type="file" webkitdirectory multiple class="visually-hidden">
+                <label for="folderAttachment" class="attachment-picker">上传文件夹</label>
+                <span id="attachmentName">
+                  <svg id="draftFolderIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+                  <span id="attachmentLabel"></span>
+                </span>
+                <button id="removeAttachment" type="button" hidden>移除</button>
+                <button id="send" type="submit" title="Enter 发送，Ctrl+Enter 或 Shift+Enter 换行" aria-keyshortcuts="Enter">发送 <kbd aria-hidden="true">Enter</kbd></button>
+              </div>
+              <p id="sendStatus" role="status"></p>
+            </form>
+          </section>
+        </div>
+        <dialog id="groupDialog" aria-labelledby="groupDialogTitle">
+          <form id="groupForm">
+            <h2 id="groupDialogTitle">创建群聊</h2>
+            <label id="groupNameLabel">群名称 <input id="groupName" maxlength="60"></label>
+            <fieldset id="groupMembers"><legend>选择成员</legend></fieldset>
+            <p id="groupStatus" role="status"></p>
+            <button id="cancelGroup" type="button">取消</button>
+            <button id="saveGroup" type="submit">创建群聊</button>
+          </form>
+        </dialog>
+        <dialog id="imageDialog" aria-label="图片预览">
+          <form method="dialog"><button type="submit">关闭预览</button></form>
+          <img id="fullImage" alt="">
+        </dialog>
+      </section>
       <section id="view-statistics" class="hidden">
-        <div class="page-head"><div><h1>数量统计</h1><p class="subtitle">按日期、项目、设备或人员查看已提交单元、图纸张数和更新情况。</p></div><button class="btn btn-primary" id="exportProjectStatsButton" type="button">导出项目统计表</button></div>
+        <div class="page-head"><div><h1>数量统计</h1><p class="subtitle">按日期、项目、设备或人员查看已提交单元、图纸张数和更新情况。</p></div><div class="page-head-actions"><button type="button" class="btn btn-secondary hidden" id="importDeviceExcelButton">导入 Excel</button><button class="btn btn-primary" id="exportProjectStatsButton" type="button">导出项目统计表</button></div></div>
         <div class="stats-filters"><label id="statsDepartmentFilter" class="hidden"><span>团队</span> <select id="statsDepartment"><option value="all">全部团队</option></select></label><label><span>开始日期</span><span class="localized-date-field"><input id="statsStart" type="date" lang="zh-CN" /><span class="localized-date-placeholder" aria-hidden="true"></span></span></label><label><span>结束日期</span><span class="localized-date-field"><input id="statsEnd" type="date" lang="zh-CN" /><span class="localized-date-placeholder" aria-hidden="true"></span></span></label><label><span>项目</span> <select id="statsProject"><option value="all">全部项目</option></select></label><label><span>设备</span> <select id="statsDevice"><option value="all">全部设备</option></select></label></div>
         <div class="metrics stats-metrics" id="statsMetrics"></div>
         <div class="stats-tabs" role="tablist" aria-label="统计方式"><button type="button" class="stats-mode-btn active" data-stat-mode="date">按日期</button><button type="button" class="stats-mode-btn" data-stat-mode="project">按项目</button><button type="button" class="stats-mode-btn" data-stat-mode="device">按设备</button><button type="button" class="stats-mode-btn" data-stat-mode="person">按人员</button></div>
@@ -62,19 +143,31 @@
     </div>
   </main>
 </div>
+<dialog id="voiceCallDialog" aria-labelledby="voiceCallName" aria-describedby="voiceCallStatus">
+  <h2 id="voiceCallName"></h2>
+  <p id="voiceCallStatus" role="status"></p>
+  <div class="voice-call-actions">
+    <button id="acceptVoiceCall" class="btn btn-primary" type="button" hidden>接听</button>
+    <button id="declineVoiceCall" class="btn voice-call-end" type="button" hidden>拒绝</button>
+    <button id="hangUpVoiceCall" class="btn voice-call-end" type="button" hidden>挂断</button>
+  </div>
+  <audio id="voiceCallAudio" autoplay></audio>
+</dialog>
 <div id="modalRoot"></div><div id="toastRoot" aria-live="polite"></div>
-<script src="/js/i18n.js?v=18"></script>
-<script src="/js/icons.js?v=126"></script>
-<script src="/js/workspace-core.js?v=145"></script>
-<script src="/js/project-requirements.js?v=113"></script>
+<script src="/js/i18n.js?v=29"></script>
+<script src="/js/icons.js?v=129"></script>
+<script src="/js/workspace-core.js?v=166"></script>
+<script src="/js/project-requirements.js?v=115"></script>
 <script src="/js/project-notes.js?v=6"></script>
-<script src="/js/admin.js?v=118"></script>
+<script src="/js/admin.js?v=123"></script>
 <script src="/js/software.js"></script>
 <script src="/js/people.js?v=104"></script>
-<script src="/js/workspace-events.js?v=116"></script>
-<script src="/js/devices.js?v=119"></script>
+<script src="/js/workspace-events.js?v=120"></script>
+<script src="/js/devices.js?v=138"></script>
 <script src="/vendor/exceljs.min.js"></script>
-<script src="/js/project-stat-export.js?v=111"></script>
+<script src="/js/device-excel.js?v=2"></script>
+<script src="/js/project-stat-export.js?v=114"></script>
+<script src="/js/device-excel-import.js?v=3"></script>
 <script src="/js/bootstrap.js"></script>
 </body>
 </html>

@@ -28,7 +28,7 @@ function requiredRequirementMarkup(slot,requirement={}) {
 }
 function requirementGroupMarkup(group={},index=0) {
   const files=(group.items||[]).map(requirementGroupFileMarkup).join('');
-  const id=group.id||crypto.randomUUID();
+  const id=group.id||Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
   const pasteKey=`group-${id}`;
   const existingPath=(group.items||[]).map(item=>item.fileName).filter(Boolean).join(' · ');
   return `<section class="requirement-group" data-requirement-group data-group-id="${safe(id)}"><div class="requirement-group-head"><strong data-prompt-label>${window.t('Prompt')} ${index+1}</strong><button class="btn btn-secondary btn-small" type="button" data-remove-requirement-group>${window.t('Remove prompt')}</button></div><div class="field"><label>${window.t('Explanation')}</label><textarea name="requirementGroupExplanation" maxlength="1000" placeholder="${window.t('Describe what the documents in this prompt are for')}">${safe(group.explanation||'')}</textarea></div><div class="requirement-group-files">${files}</div><div class="field"><label>${window.t('File name / path')}</label><input class="requirement-path-display" type="text" readonly data-requirement-path data-paste-key="${pasteKey}" data-existing-path="${safe(existingPath)}" value="${safe(existingPath)}" placeholder="${window.t('File name appears here after paste')}" aria-label="${window.t('File name / path')}" /><div class="image-paste-zone" contenteditable="true" data-requirement-paste="${pasteKey}" data-requirement-preview-mode="images" data-placeholder="${window.t('Click here, then paste a file (Ctrl+V)')}" aria-label="${window.t('Paste a requirement file')}"></div><div class="image-preview-strip" data-requirement-preview="${pasteKey}" data-requirement-preview-mode="images"></div></div></section>`;
@@ -64,6 +64,7 @@ async function deleteRequirementFile(key) {
   if(key&&!key.startsWith('data:'))await fetch(`/api/project-requirements?key=${encodeURIComponent(key)}`,{method:'DELETE'});
 }
 function projectForm(p={}) {
+  if (!p.id && !canCreateWorkspaceProject()) return;
   const displayName=p.name&&p.code&&!String(p.name).toLowerCase().startsWith((p.code+' ').toLowerCase())?`${p.code} ${p.name}`:(p.name||'');
   const projectName=p.id?projectDisplayName({...p,name:displayName}):'';
   const body=`<div class="form-grid">

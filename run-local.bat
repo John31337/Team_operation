@@ -13,8 +13,8 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist node_modules (
-  echo Installing dependencies. An internet connection is needed for the first setup.
+if not exist node_modules\ws\package.json (
+  echo Installing dependencies. An internet connection is needed to install missing packages.
   call npm ci
   if errorlevel 1 (
     echo Dependency installation failed.

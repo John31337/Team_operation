@@ -1,6 +1,5 @@
 (() => {
   const translations = {
-    'Team Operations': 'ZOO TEAM!',
     'Workspace': '工作区',
     'Sample operations team': '示例运营团队',
     'Sample operations team⌄': '示例运营团队⌄',
@@ -410,6 +409,7 @@
     'Manage team members, roles, and unfinished drawing workloads.': '管理团队成员、角色和未完成图纸工作量。',
   };
 
+  const originalTitle = document.title;
   const textSources = new WeakMap();
   const attributeSources = new WeakMap();
   let language = 'zh-CN';
@@ -497,7 +497,7 @@
       translateTextNode(node);
     }
     document.body.querySelectorAll('*').forEach(translateAttributes);
-    document.title = translate('Team Operations');
+    document.title = translate(originalTitle);
   }
 
   window.currentLanguage = () => language;

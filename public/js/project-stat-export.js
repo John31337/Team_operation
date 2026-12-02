@@ -1,5 +1,6 @@
 (() => {
   const byId = id => document.getElementById(id);
+  const defaultDrawingGroup = '二组';
   const localDateValue = value => {
     const raw = String(value || '').trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
@@ -47,11 +48,10 @@
   }
 
   function modalMarkup(state, selectedProjectId = '') {
-    const projects = state.projects.slice().sort((a, b) => String(a.code || a.name || '').localeCompare(String(b.code || b.name || '')));
-    const projectOptions = projects.map(project => `<option value="${window.safeText(project.id)}" ${project.id === selectedProjectId ? 'selected' : ''}>${window.safeText(project.code || project.name || '未编号项目')}</option>`).join('');
+    const projects = state.projects.slice().sort((a, b) => projectDisplayName(a).localeCompare(projectDisplayName(b)));
+    const projectOptions = projects.map(project => `<option value="${window.safeText(project.id)}" ${project.id === selectedProjectId ? 'selected' : ''} data-i18n-preserve>${window.safeText(projectDisplayName(project) || '项目')}</option>`).join('');
     const { project, devices, dateRange } = projectContext(selectedProjectId, state);
     const software = project?.software || projectNoteDefault(project, /software|软件|出图/i);
-    const group = window.currentLanguage?.() === 'en' ? 'Group 2' : '二组';
     const responsible = project?.customerLeadName || '';
     const unitCount = devices.reduce((sum, device) => sum + (Array.isArray(device.units) && device.units.length ? device.units.length : 1), 0);
     const scopeText = project
@@ -62,7 +62,7 @@
       <section class="field"><label for="projectStatsDate">项目时间（自动计算）</label><input id="projectStatsDate" type="text" value="${window.safeText(displayDateRange(dateRange))}" readonly placeholder="选择项目后自动计算" /></section>
       <section class="field"><label for="projectStatsLead">负责人</label><input id="projectStatsLead" name="lead" maxlength="80" value="${window.safeText(responsible)}" required /></section>
       <section class="field"><label for="projectStatsSoftware">出图软件</label><input id="projectStatsSoftware" name="software" maxlength="100" value="${window.safeText(software)}" placeholder="例如 CATIA 2018" /></section>
-      <section class="field"><label for="projectStatsGroup">出图组别</label><input id="projectStatsGroup" name="group" maxlength="80" value="${window.safeText(group)}" placeholder="例如 二组" /></section>
+      <section class="field"><label for="projectStatsGroup">出图组别</label><input id="projectStatsGroup" name="group" maxlength="80" value="${defaultDrawingGroup}" placeholder="例如 二组" /></section>
     </div><p class="person-email" id="projectStatsScope">${window.safeText(scopeText)}</p>`;
   }
 
@@ -99,33 +99,12 @@
     }
   }
 
-  async function imageForDevice(device) {
-    const key = String(device.screenshotKey || '');
-    if (!key) return null;
-    const response = await fetch(key.startsWith('data:') ? key : `/api/device-image?key=${encodeURIComponent(key)}`, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`无法读取设备“${device.deviceNumber || ''}”的图片。`);
-    const blob = await response.blob();
-    let finalBlob = blob;
-    let type = blob.type.toLowerCase();
-    if (type === 'image/webp') {
-      const bitmap = await createImageBitmap(blob);
-      const canvas = document.createElement('canvas');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      canvas.getContext('2d').drawImage(bitmap, 0, 0);
-      bitmap.close?.();
-      finalBlob = await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('无法转换设备图片。')), 'image/png'));
-      type = 'image/png';
-    }
-    if (!['image/png', 'image/jpeg'].includes(type)) throw new Error(`设备“${device.deviceNumber || ''}”的图片格式不受支持。`);
-    return { buffer: await finalBlob.arrayBuffer(), extension: type === 'image/jpeg' ? 'jpeg' : 'png' };
-  }
-
   async function makeWorkbook(project, devices, meta) {
     if (!window.ExcelJS) throw new Error('Excel 导出组件尚未加载，请刷新页面后重试。');
     const workbook = new ExcelJS.Workbook();
     workbook.creator = meta.lead;
-    workbook.subject = `${project.code || project.name} 项目统计表`;
+    const projectName = projectDisplayName(project);
+    workbook.subject = `${projectName} 项目统计表`;
     workbook.created = new Date();
     workbook.modified = new Date();
     const sheet = workbook.addWorksheet('项目统计表');
@@ -140,7 +119,7 @@
     const totalRow = 3 + detailCount + 2 + 1;
     addTemplateStyles(sheet, totalRow);
     sheet.mergeCells('A1:G1');
-    sheet.getCell('A1').value = project.code || project.name || '';
+    sheet.getCell('A1').value = projectName;
     sheet.getCell('A1').font = { name: '宋体', size: 24, bold: true, color: { argb: 'FF000000' } };
     sheet.getCell('A1').fill = worksheetGreenFill;
     sheet.getCell('A1').alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
@@ -189,7 +168,7 @@
         cell.border = cellBorder;
         cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: column === 'C' };
       }
-      const image = await imageForDevice(group.device);
+      const image = await window.deviceExcel.imageForDevice(group.device);
       if (image) {
         const imageId = workbook.addImage({ buffer: image.buffer, extension: image.extension });
         sheet.addImage(imageId, { tl: { col: 5.12, row: startRow - 1 + 0.12 }, br: { col: 5.88, row: endRow - 0.12 }, editAs: 'oneCell' });
@@ -223,7 +202,8 @@
     const endTag = String(meta.dateEnd || '').replace(/-/g, '');
     const dateTag = startTag && endTag ? (startTag === endTag ? startTag : `${startTag}-${endTag}`) : '日期未定';
     link.href = url;
-    link.download = `${project.code || project.name || '项目'}-项目统计表-${dateTag}.xlsx`;
+    const fileProjectName = (projectDisplayName(project) || '项目').replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_');
+    link.download = `${fileProjectName}-项目统计表-${dateTag}.xlsx`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -237,7 +217,7 @@
       ? filteredProjectId
       : '';
     const initialProject = selectedProjectId ? window.projectById(selectedProjectId) : null;
-    const title = initialProject ? `导出 ${window.safeText(initialProject.code || initialProject.name)} 项目统计表` : '导出项目统计表';
+    const title = initialProject ? `导出 ${window.safeText(projectDisplayName(initialProject) || '项目')} 项目统计表` : '导出项目统计表';
     window.openWorkspaceModal(title, modalMarkup(currentState, selectedProjectId), '导出 Excel', async form => {
       const projectId = String(form.get('projectId') || '');
       if (!projectId) throw new Error('请先选择要导出的项目。');
@@ -274,7 +254,7 @@
       const groupInput = byId('projectStatsGroup');
       if (leadInput) leadInput.value = project?.customerLeadName || '';
       if (softwareInput) softwareInput.value = project?.software || projectNoteDefault(project, /software|软件|出图/i);
-      if (groupInput) groupInput.value = window.currentLanguage?.() === 'en' ? 'Group 2' : '二组';
+      if (groupInput) groupInput.value = defaultDrawingGroup;
     });
   });
 })();

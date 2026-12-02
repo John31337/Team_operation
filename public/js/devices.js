@@ -1,19 +1,10 @@
 (() => {
+  const unitSheetDigits = /^[0-9]*$/;
   const state = () => window.getWorkspaceState();
   const assignablePeople = () => state().people.filter(person => String(person.accountRole || '').toLowerCase() !== 'admin');
   const safe = value => window.safeText(value ?? '');
   const projectName = id => window.projectById(id)?.name || 'Unknown project';
   const projectNumber = id => window.projectById(id)?.code || window.projectById(id)?.name || '—';
-  const deviceOwningDepartment = device => {
-    const explicit = String(device?.createdByDepartment || device?.ownerDepartment || '').trim();
-    if (explicit) return explicit;
-    const ids = [...(Array.isArray(device?.units) ? device.units : []).flatMap(unit => window.unitDesignerIds(device, unit)), ...(Array.isArray(device?.designers) ? device.designers : [])];
-    for (const id of ids) {
-      const department = String(state().people.find(person => person.id === id)?.department || '').trim();
-      if (department) return department;
-    }
-    return '';
-  };
   const currentDepartment = () => {
     const access = window.getWorkspaceAccess?.() || {}, account = String(access.accountId || '').trim().toLowerCase();
     const person = state().people.find(item => String(item.accountId || '').trim().toLowerCase() === account)
@@ -44,6 +35,184 @@
   const removeStoredScreenshot = key => {
     if (key && !key.startsWith('data:')) fetch(`/api/device-image?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
   };
+
+  const editOwners = new Map();
+  let editSocket, pendingEdit, activeEdit, reconnectEditTimer;
+  let editStatusReady = false;
+
+  function editorName(owner) {
+    if (typeof owner === 'string') return owner;
+    const { accountId, name } = owner;
+    return name && name !== accountId ? `${name}（账号 ${accountId}）` : accountId;
+  }
+
+  function syncDeviceEditButtons() {
+    document.querySelectorAll('[data-edit-device]').forEach(button => {
+      const owner = editOwners.get(button.dataset.editDevice);
+      const label = owner ? `正在编辑：${editorName(owner)}` : '';
+      const blocked = !editStatusReady || Boolean(owner);
+      button.dataset.editLocked = String(blocked);
+      button.disabled = blocked;
+      button.hidden = Boolean(owner);
+      button.title = label || (editStatusReady ? '编辑设备' : '正在同步设备编辑状态');
+      button.setAttribute('aria-label', button.title);
+      const status = button.nextElementSibling;
+      if (status.textContent !== label) status.textContent = label;
+      status.hidden = !label;
+    });
+  }
+
+  function loseDeviceEdit(lock) {
+    if (!lock.valid) return;
+    lock.valid = false;
+    const body = lock.form.querySelector('.modal-body');
+    body.inert = true;
+    const saveButton = lock.form.querySelector('.modal-actions .btn-primary');
+    saveButton.disabled = true;
+    saveButton.inert = true;
+    const status = document.createElement('p');
+    status.className = 'device-edit-status';
+    status.setAttribute('data-i18n-preserve', '');
+    status.setAttribute('role', 'alert');
+    status.textContent = '编辑锁已失效。当前输入仍保留在窗口中，请重新打开设备后再编辑。';
+    body.before(status);
+    window.showToast(status.textContent);
+  }
+
+  function finishPendingEdit() {
+    const pending = pendingEdit;
+    if (pending) clearTimeout(pending.timer);
+    pendingEdit = null;
+    return pending;
+  }
+
+  function connectDeviceEdits() {
+    if (editSocket || !window.isWorkspaceShared()) return;
+    clearTimeout(reconnectEditTimer);
+    const url = new URL('/api/device-edit-locks', location.href);
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = editSocket = new WebSocket(url);
+    let heartbeatTimer;
+    const watchHeartbeat = () => {
+      clearTimeout(heartbeatTimer);
+      heartbeatTimer = setTimeout(() => {
+        editStatusReady = false;
+        editOwners.clear();
+        syncDeviceEditButtons();
+        if (activeEdit?.socket === socket && activeEdit.form.isConnected) loseDeviceEdit(activeEdit);
+        socket.close();
+      }, 32000);
+    };
+    watchHeartbeat();
+    socket.addEventListener('message', event => {
+      watchHeartbeat();
+      const message = JSON.parse(event.data);
+      if (message.type === 'snapshot' || message.type === 'status' || message.type === 'released') {
+        if (message.type === 'snapshot') {
+          editStatusReady = true;
+          editOwners.clear();
+          message.locks.forEach(({ id, owner }) => editOwners.set(id, owner));
+        } else if (message.owner) editOwners.set(message.id, message.owner);
+        else editOwners.delete(message.id);
+        syncDeviceEditButtons();
+        return;
+      }
+      if (!['granted', 'denied'].includes(message.type) || pendingEdit?.id !== message.id) return;
+      const pending = finishPendingEdit();
+      if (message.type === 'granted') {
+        const lock = { id: message.id, token: message.token, socket, valid: true };
+        lock.release = () => {
+          if (lock.released) return;
+          lock.released = true;
+          if (socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: 'release', id: lock.id, token: lock.token }));
+          }
+          if (activeEdit === lock) activeEdit = null;
+        };
+        const root = document.getElementById('modalRoot');
+        try {
+          if (root.firstElementChild !== pending.modal) return lock.release();
+          lock.form = deviceForm(message.device, '', lock);
+          if (!lock.form) return lock.release();
+          activeEdit = lock;
+          const observer = new MutationObserver(() => {
+            if (lock.form.isConnected) return;
+            observer.disconnect();
+            lock.release();
+          });
+          observer.observe(root, { childList: true });
+        } catch (error) {
+          lock.release();
+          window.showToast(error.message || '无法打开设备编辑窗口。');
+        }
+      } else {
+        if (message.owner) {
+          editOwners.set(message.id, message.owner);
+          syncDeviceEditButtons();
+        }
+        if (document.getElementById('modalRoot').firstElementChild !== pending.modal) return;
+        const errors = {
+          missing: '此设备已被删除，请刷新工作区。',
+          forbidden: '你已没有此设备的编辑权限，请刷新工作区。',
+          connection_busy: '当前连接还有一个设备编辑锁，正在重新连接，请稍后再试。'
+        };
+        if (message.reason === 'connection_busy') socket.close();
+        window.showToast(message.owner ? `此设备正在由 ${editorName(message.owner)} 编辑。`
+          : errors[message.reason] || '未能获取设备编辑锁，请重试。');
+      }
+    });
+    socket.addEventListener('close', () => {
+      clearTimeout(heartbeatTimer);
+      editSocket = null;
+      editStatusReady = false;
+      editOwners.clear();
+      if (activeEdit?.socket === socket && activeEdit.form.isConnected) loseDeviceEdit(activeEdit);
+      if (finishPendingEdit()) window.showToast('设备编辑连接已断开，请重试。');
+      if (window.isWorkspaceShared()) syncDeviceEditButtons();
+      reconnectEditTimer = setTimeout(connectDeviceEdits, 2000);
+    });
+  }
+
+  function openDeviceEdit(device) {
+    if (!device) return;
+    if (!window.isWorkspaceShared()) return deviceForm(device);
+    if (!editStatusReady || editSocket?.readyState !== WebSocket.OPEN || pendingEdit || activeEdit?.form.isConnected) return;
+    const owner = editOwners.get(device.id);
+    if (owner) return window.showToast(`此设备正在由 ${editorName(owner)} 编辑。`);
+    pendingEdit = {
+      id: device.id,
+      modal: document.getElementById('modalRoot').firstElementChild,
+      timer: setTimeout(() => editSocket?.close(), 8000)
+    };
+    editSocket.send(JSON.stringify({ type: 'acquire', id: device.id }));
+  }
+
+  window.addEventListener('pagehide', () => editSocket?.close());
+  window.addEventListener('pageshow', connectDeviceEdits);
+
+  async function saveDeviceEdit(before, after, batch, lock) {
+    const response = await fetch(`/api/workspace/devices/${encodeURIComponent(before.id)}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ before: { ...before, units: before.units || [] }, after, batch, editToken: lock?.token })
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      if (lock && !lock.form.isConnected) return false;
+      if (result.code === 'DEVICE_EDIT_LOCK_LOST' && lock) {
+        loseDeviceEdit(lock);
+        return false;
+      }
+      if (response.status === 409) {
+        try { await loadWorkspace(); } catch (error) { console.error(error); }
+      }
+      if (!lock || lock.form.isConnected) window.showToast(result.error || '设备保存失败。');
+      return false;
+    }
+    try { await loadWorkspace(); } catch (error) { console.error(error); }
+    window.showToast('设备修改已保存。');
+    return true;
+  }
 
   async function localScreenshotData(file) {
     try {
@@ -104,13 +273,13 @@
         <input type="hidden" name="unitSubmitted" value="${unit.submitted === true ? 'true' : 'false'}" />
         <div class="sheet-cell"><input class="grid-cell-input" name="unitNumber" data-grid-col="unitNumber" required maxlength="64" value="${safe(unit.unitNumber || '')}" placeholder="Unit number" aria-label="Unit number" /><button type="button" class="fill-handle" data-fill-handle aria-label="Drag to fill selected range" title="Drag to fill selected range"></button></div>
       </td>
-      <td class="unit-grid-cell" data-grid-cell data-grid-col="sheets" data-col-index="1"><div class="sheet-cell"><input class="grid-cell-input" name="unitSheets" data-grid-col="sheets" type="number" min="0" step="1" required value="${Number(unit.sheets) || 0}" placeholder="0" aria-label="Unit drawing sheets" /><button type="button" class="fill-handle" data-fill-handle aria-label="Drag to fill selected range" title="Drag to fill selected range"></button></div></td>
+      <td class="unit-grid-cell" data-grid-cell data-grid-col="sheets" data-col-index="1"><div class="sheet-cell"><input class="grid-cell-input" name="unitSheets" data-grid-col="sheets" type="text" inputmode="numeric" pattern="[0-9]+" value="${Number(unit.sheets) || ''}" aria-label="Unit drawing sheets" /><button type="button" class="fill-handle" data-fill-handle aria-label="Drag to fill selected range" title="Drag to fill selected range"></button></div></td>
       <td class="unit-grid-cell unit-designer-column ${deviceMode ? 'hidden' : ''}" data-grid-cell data-grid-col="designers" data-col-index="2"><div class="sheet-cell designer-picker"><input class="grid-cell-input" name="unitDesignersText" data-grid-col="designers" list="unitDesignerOptions" value="${safe(unitDesignerText(unit))}" placeholder="Select one or more designers" aria-label="Responsible designers" autocomplete="off" /><button type="button" class="designer-picker-trigger has-action-icon" data-designer-picker-trigger data-grid-col="designers" aria-label="Choose responsible designers" aria-expanded="false" title="Choose responsible designers"><svg class="action-icon" data-svg-icon="users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19.5c.4-3 2.4-4.7 5.5-4.7s5.1 1.7 5.5 4.7M16 5.5a3 3 0 0 1 0 5.8M17 14.5c2.1.6 3.2 2.2 3.5 5"/></svg></button><button type="button" class="fill-handle" data-fill-handle aria-label="Drag to fill selected range" title="Drag to fill selected range"></button></div></td>
       <td class="unit-grid-action"><button type="button" class="btn btn-secondary btn-small" data-remove-unit>Remove</button></td>
     </tr>`;
   }
 
-  function unitEditorMarkup(units, assignmentMode = 'unit', historyUnitIds = new Set()) {
+  function unitEditorMarkup(units, assignmentMode = 'unit') {
     const deviceMode = assignmentMode === 'device';
     const designerChoices = assignablePeople().map(person =>
       `<option value="${safe(`${person.employeeId || person.name}`.trim())}"></option>`
@@ -140,7 +309,7 @@
           id: row.querySelector('[name="unitId"]')?.value || '',
           submitted: row.querySelector('[name="unitSubmitted"]')?.value === 'true',
           unitNumber: row.querySelector('[name="unitNumber"]')?.value || '',
-          sheets: row.querySelector('[name="unitSheets"]')?.value || '0',
+          sheets: row.querySelector('[name="unitSheets"]')?.value ?? '',
           designersText: row.querySelector('[name="unitDesignersText"]')?.value || ''
         })),
         assignmentMode: document.getElementById('assignmentMode')?.value || assignmentMode,
@@ -294,9 +463,23 @@
       updateTotal();
     }));
     document.getElementById('undoUnitChange').addEventListener('click', undoUnitChange);
-    rows.addEventListener('input', updateTotal);
+    const previousSheetValues = new WeakMap();
+    rows.addEventListener('input', event => {
+      const input = event.target;
+      if (input.name === 'unitSheets' && !unitSheetDigits.test(input.value)) {
+        input.value = previousSheetValues.get(input) ?? '';
+      }
+      updateTotal();
+    });
     rows.addEventListener('beforeinput', event => {
       if (!event.target.matches('[data-grid-col]')) return;
+      if (event.target.name === 'unitSheets') {
+        if (event.cancelable && event.data && !unitSheetDigits.test(event.data)) {
+          event.preventDefault();
+          return;
+        }
+        if (unitSheetDigits.test(event.target.value)) previousSheetValues.set(event.target, event.target.value);
+      }
       if (!typingSnapshot) typingSnapshot = captureUnitState();
     });
     rows.addEventListener('input', event => {
@@ -335,20 +518,17 @@
       const designerTrigger = event.target.closest('[data-designer-picker-trigger]');
       if (designerTrigger) { openDesignerPicker(designerTrigger); return; }
       if (!event.target.closest('[data-remove-unit]')) return;
-      const row = event.target.closest('[data-unit-row]'), unitId = row?.querySelector('[name="unitId"]')?.value || '';
-      if (unitId && historyUnitIds.has(unitId)) {
-        window.showToast('无法移除该单元：设备更新历史仍引用此单元。');
-        return;
-      }
-      if (rows.querySelectorAll('[data-unit-row]').length === 1) {
-        window.showToast('Keep at least one unit on the device.');
-        return;
-      }
+      const row = event.target.closest('[data-unit-row]');
+      if (!row) return;
       undoable(() => row.remove());
       if (selection) {
         const count = rowItems().length;
-        selection.anchor.row = Math.min(selection.anchor.row, count - 1);
-        selection.focus.row = Math.min(selection.focus.row, count - 1);
+        if (count) {
+          selection.anchor.row = Math.min(selection.anchor.row, count - 1);
+          selection.focus.row = Math.min(selection.focus.row, count - 1);
+        } else {
+          selection = null;
+        }
         paintSelection();
       }
       updateTotal();
@@ -356,15 +536,24 @@
     rows.addEventListener('paste', event => {
       const input = event.target.closest('[data-grid-col]');
       const text = event.clipboardData?.getData('text/plain') || '';
-      if (!input || !/[\t\n\r]/.test(text)) return;
+      if (!input) return;
+      if (!/[\t\n\r]/.test(text)) {
+        if (input.name === 'unitSheets' && !unitSheetDigits.test(text)) event.preventDefault();
+        return;
+      }
       event.preventDefault();
-      const before = captureUnitState();
       const sourceRow = input.closest('[data-unit-row]');
       const startRow = [...rows.querySelectorAll('[data-unit-row]')].indexOf(sourceRow);
       const startColumn = Number(input.closest('[data-grid-cell]').dataset.colIndex);
       const matrix = text.replace(/\r/g, '').split('\n');
       if (matrix.at(-1) === '') matrix.pop();
       const values = matrix.map(line => line.split('\t'));
+      const sheetColumn = 1 - startColumn;
+      if (sheetColumn >= 0 && values.some(line => !unitSheetDigits.test((line[sheetColumn] ?? '').trim()))) {
+        window.showToast('Enter a whole number of sheets for each unit.');
+        return;
+      }
+      const before = captureUnitState();
       while (rows.querySelectorAll('[data-unit-row]').length < startRow + values.length) {
         rows.insertAdjacentHTML('beforeend', unitRowMarkup({}, assignmentMode));
       }
@@ -412,14 +601,16 @@
       }
       if (event.target.closest('[data-unit-designer-picker-panel]')) return;
       const cell = event.target.closest('[data-grid-cell]');
-      if (!cell || !event.target.closest('[data-grid-col]') || event.button !== 0) return;
+      if (!cell || event.button !== 0) return;
       const point = coordFor(cell);
       selection = { anchor: point, focus: point };
-      selectDrag = { pointerId: event.pointerId, start: point, moved: false };
       paintSelection();
+      // Leave text selection and focus to the browser when a drag starts in a control.
+      if (event.target.closest('input, textarea, select, button')) return;
+      selectDrag = { pointerId: event.pointerId };
       document.addEventListener('pointermove', onSelectMove);
-      document.addEventListener('pointerup', onSelectUp, { once: true });
-      document.addEventListener('pointercancel', onSelectUp, { once: true });
+      document.addEventListener('pointerup', onSelectUp);
+      document.addEventListener('pointercancel', onSelectUp);
     });
     function onReorderMove(event) {
       if (!reorderDrag || event.pointerId !== reorderDrag.pointerId) return;
@@ -447,21 +638,15 @@
       const point = coordFor(cell);
       if (point.row === selection.focus.row && point.col === selection.focus.col) return;
       event.preventDefault();
-      selectDrag.moved = true;
       selection.focus = point;
       paintSelection();
     }
     function onSelectUp(event) {
-      document.removeEventListener('pointermove', onSelectMove);
-      document.removeEventListener('pointercancel', onSelectUp);
       if (!selectDrag || event.pointerId !== selectDrag.pointerId) return;
-      const moved = selectDrag.moved;
+      document.removeEventListener('pointermove', onSelectMove);
+      document.removeEventListener('pointerup', onSelectUp);
+      document.removeEventListener('pointercancel', onSelectUp);
       selectDrag = null;
-      if (moved) {
-        const active = cellAt(selection.focus.row, selection.focus.col)?.querySelector('[data-grid-col]');
-        active?.focus({ preventScroll: true });
-        active?.select();
-      }
     }
     function onFillMove(event) {
       if (!fillDrag || event.pointerId !== fillDrag.pointerId) return;
@@ -523,25 +708,37 @@
     return selected;
   }
 
-  function collectUnits(form, assignmentMode = 'unit', existingUnits = []) {
+  function readUnitRow(row) {
+    const read = name => row.querySelector(`[name="${name}"]`)?.value || '';
+    return { id: read('unitId'), unitNumber: read('unitNumber'), sheets: read('unitSheets'), designers: read('unitDesignersText') };
+  }
+
+  function collectUnits(assignmentMode, existing, initialRows) {
     const rowElements = [...document.querySelectorAll('#unitRows [data-unit-row]')];
-    if (!rowElements.length) {
+    if (!rowElements.length && !existing) {
       window.showToast('Add at least one complete unit.');
       return null;
     }
     const usedNumbers = new Set();
     const units = [];
     for (const row of rowElements) {
-      const unitNumber = String(row.querySelector('[name="unitNumber"]')?.value || '').trim();
-      const sheetsValue = String(row.querySelector('[name="unitSheets"]')?.value || '').trim();
+      const values = readUnitRow(row);
+      const unitNumber = values.unitNumber.trim();
+      const sheetsValue = values.sheets.trim();
       const sheetCount = Number(sheetsValue);
-      const id = String(row.querySelector('[name="unitId"]')?.value || '').trim();
+      const id = values.id;
       const submitted = String(row.querySelector('[name="unitSubmitted"]')?.value) === 'true';
-      const existingUnit = existingUnits.find(unit => unit.id === id);
+      const existingUnit = (existing?.units || []).find(unit => unit.id === id);
+      const initial = initialRows.get(id);
+      if (existingUnit && initial && JSON.stringify(initial) === JSON.stringify(values)) {
+        units.push(existingUnit);
+        usedNumbers.add(unitNumber.toLowerCase());
+        continue;
+      }
       const existingDesigners = existingUnit ? window.unitDesignerIds({ assignmentMode, designers: [] }, existingUnit) : [];
-      const designers = assignmentMode === 'device'
+      const designers = assignmentMode === 'device' || initial?.designers === values.designers
         ? existingDesigners
-        : designerIdsFromCell(row.querySelector('[name="unitDesignersText"]')?.value || '');
+        : designerIdsFromCell(values.designers);
       if (designers === null) return null;
       const key = unitNumber.toLowerCase();
       if (!unitNumber) {
@@ -552,13 +749,14 @@
         window.showToast('Unit numbers must be unique within a device.');
         return null;
       }
-      if (!sheetsValue || !Number.isInteger(sheetCount) || sheetCount < 0) {
+      if (!unitSheetDigits.test(sheetsValue) || !Number.isInteger(sheetCount)) {
         window.showToast('Enter a whole number of sheets for each unit.');
         return null;
       }
       usedNumbers.add(key);
       units.push({
-        id: id || `u${Date.now()}-${units.length}`,
+        ...existingUnit,
+        id: id || `u${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
         unitNumber,
         sheets: sheetCount,
         designers,
@@ -582,18 +780,18 @@
 
   function renderDevices() {
     const db = state();
-    const access = window.getWorkspaceAccess?.() || {}, isManager = ['admin', 'head'].includes(String(access.role || '').toLowerCase());
+    const access = window.getWorkspaceAccess?.() || {}, isManager = access.role === 'admin';
     const filter = document.getElementById('deviceProjectFilter');
     const submissionFilter = document.getElementById('deviceSubmissionFilter');
     const teamFilter = document.getElementById('deviceDepartmentFilter');
     const teamFilterLabel = document.getElementById('deviceDepartmentFilterLabel');
     const selected = filter.value || 'all';
     const selectedSubmission = submissionFilter.value || 'all';
-    const departments = [...new Set(db.people.filter(person => String(person.accountRole || '').toLowerCase() !== 'admin').map(person => String(person.department || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+    const departments = window.getDeviceDepartments();
     if (teamFilterLabel) teamFilterLabel.classList.toggle('hidden', !isManager);
     if (isManager && teamFilter) {
       const previousTeam = teamFilter.value || 'all';
-      teamFilter.innerHTML = `<option value="all">全部团队</option>${departments.map(department => `<option value="${safe(department)}">${safe(department)}</option>`).join('')}`;
+      teamFilter.innerHTML = `<option value="all">全部团队</option>${departments.map(department => `<option value="${safe(department)}" data-i18n-preserve>${safe(department)}</option>`).join('')}`;
       teamFilter.value = previousTeam === 'all' || departments.includes(previousTeam) ? previousTeam : 'all';
     }
     const selectedTeam = isManager ? (teamFilter?.value || 'all') : currentDepartment();
@@ -602,8 +800,12 @@
     ).join('');
     filter.value = db.projects.some(project => project.id === selected) || selected === 'all' ? selected : 'all';
     let devices = [...db.devices];
-    if (selectedTeam !== 'all') devices = devices.filter(device => deviceOwningDepartment(device) === selectedTeam);
-    if (!selectedTeam && !isManager) devices = [];
+    if (selectedTeam !== 'all') devices = devices.filter(device => {
+      const assignedDepartment = String(device.createdByDepartment || device.ownerDepartment || '').trim();
+      const creator = String(device.createdByAccountId || '').toLowerCase();
+      return (!assignedDepartment && creator && creator === String(access.accountId || '').toLowerCase())
+        || (Boolean(selectedTeam) && window.deviceOwningDepartment(device) === selectedTeam);
+    });
     if (filter.value !== 'all') devices = devices.filter(device => device.project === filter.value);
     if (selectedSubmission === 'submitted') devices = devices.filter(device => Boolean(device.returnedAt));
     if (selectedSubmission === 'unsubmitted') devices = devices.filter(device => !device.returnedAt);
@@ -623,9 +825,13 @@
         <td><div class="unit-update-action"><button type="button" class="text-button" data-view-unit-updates="${safe(device.id)}">查看</button></div></td>
         <td class="device-received-cell"><span class="device-received-date">${safe(receivedDateLabel(device.receivedAt))}</span><span class="device-received-time">${safe(receivedTimeLabel(device.receivedAt))}</span></td>
         <td>${safe(deviceDurationLabel(device))}</td>
-        <td><div class="row-actions"><button type="button" class="icon-only" data-edit-device="${safe(device.id)}" aria-label="编辑设备" title="编辑设备"></button><button type="button" class="icon-only" data-delete-device="${safe(device.id)}" aria-label="删除设备" title="删除设备"></button></div></td>
+        <td><div class="row-actions"><button type="button" class="icon-only" data-edit-device="${safe(device.id)}" aria-label="编辑设备" title="编辑设备"></button><span class="device-edit-status" data-device-edit-status data-i18n-preserve hidden></span>${access.canDeleteRecords ? `<button type="button" class="icon-only" data-delete-device="${safe(device.id)}" aria-label="删除设备" title="删除设备"></button>` : ''}</div></td>
       </tr>`;
     }, `<tr><td colspan="9" class="empty">${db.projects.length ? 'No devices match this project or search.' : 'Add a project before adding devices.'}</td></tr>`);
+    if (window.isWorkspaceShared()) {
+      connectDeviceEdits();
+      syncDeviceEditButtons();
+    }
     document.getElementById('deviceCount').textContent = `共 ${devices.length} 台设备`;
   }
 
@@ -787,18 +993,20 @@
       if (!target) { window.showToast('This device was removed. Reload and try again.'); return false; }
       if (nextUnits.length > 500) { window.showToast('A device can contain up to 500 units.'); return false; }
       if ((target.updates || []).length >= 1000) { window.showToast('This device has reached the 1,000 update record limit.'); return false; }
-      const previous = { ...target, units: target.units, updates: target.updates };
-      target.units = nextUnits;
-      target.sheets = sheetTotal(nextUnits);
-      target.receivedAt = receivedAt;
-      target.returnedAt = null;
-      target.updates = [...(target.updates || []), {
+      const batch = {
         id: `up${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         receivedAt,
         returnedAt: null,
         sheets: changes.reduce((sum, change) => sum + (change.changeType === 'added' ? change.sheets : Math.max(0, change.sheets - change.previousSheets)), 0),
         units: changes.map(({ changeType, id, unitNumber, previousSheets, sheets, designer, designers }) => ({ changeType, id, unitNumber, ...(changeType === 'updated' ? { previousSheets } : {}), sheets, sheetIncrease: changeType === 'added' ? sheets : Math.max(0, sheets - previousSheets), designer, designerIds: designers })),
-      }];
+      };
+      if (window.isWorkspaceShared()) return saveDeviceEdit(device, { ...device, units: nextUnits }, batch);
+      const previous = { ...target };
+      target.units = nextUnits;
+      target.sheets = sheetTotal(nextUnits);
+      target.receivedAt = receivedAt;
+      target.returnedAt = null;
+      target.updates = [...(target.updates || []), batch];
       const saved = await window.persistWorkspace();
       if (!saved) Object.assign(target, previous);
       return saved;
@@ -929,22 +1137,34 @@
     };
   }
 
-  function deviceForm(existing = null, presetProject = '') {
+  function deviceForm(existing = null, presetProject = '', editLock = null) {
     const db = state();
+    if (editLock && !db.projects.some(project => project.id === existing.project)) {
+      window.showToast('设备所属项目已变更，请刷新工作区后重试。');
+      return;
+    }
     if (!db.projects.length) { window.showToast('Add a project before adding devices.'); return; }
-    const access = window.getWorkspaceAccess?.() || {}, isManager = ['admin', 'head'].includes(String(access.role || '').toLowerCase());
-    const selectedTeam = document.getElementById('deviceDepartmentFilter')?.value || 'all';
-    const createdByDepartment = String(existing?.createdByDepartment || deviceOwningDepartment(existing) || (isManager && selectedTeam !== 'all' ? selectedTeam : '') || currentDepartment()).trim();
-    const units = existing?.units?.length ? existing.units : [{ id: '', unitNumber: existing ? '' : '总图', sheets: Number(existing?.sheets) || 0, designers: existing?.designer ? [existing.designer] : [] }];
+    const isAdmin = window.getWorkspaceAccess?.().role === 'admin';
+    const departments = window.getWorkspaceDepartments();
+    const deviceDepartment = existing ? window.deviceOwningDepartment(existing) : currentDepartment();
+    const selectedTeam = existing ? deviceDepartment : document.getElementById('deviceDepartmentFilter')?.value;
+    const departmentOptions = existing && deviceDepartment && !departments.includes(deviceDepartment)
+      ? [deviceDepartment, ...departments] : departments;
+    const departmentField = isAdmin
+      ? `<select id="deviceOwnerDepartment" name="deviceOwnerDepartment" required><option value="">请选择所属团队</option>${departmentOptions.map(department => `<option value="${safe(department)}" data-i18n-preserve ${selectedTeam === department ? 'selected' : ''}>${safe(department)}</option>`).join('')}</select>`
+      : `<input id="deviceOwnerDepartment" value="${safe(deviceDepartment || '未分配')}" readonly />`;
+    const legacyUnit = { id: '', unitNumber: existing ? '' : '总图', sheets: Number(existing?.sheets) || 0, designers: existing?.designer ? [existing.designer] : [] };
+    const units = !existing || (!existing.units?.length && legacyUnit.sheets) ? [legacyUnit] : (existing.units || []);
     const assignmentMode = existing?.assignmentMode || 'unit';
     const body = `<div class="form-grid">
       <div class="field"><label>Project</label><select name="project" required>${projectOptions(existing?.project || presetProject || db.projects[0].id)}</select></div>
       <div class="field"><label>Device number</label><input name="deviceNumber" maxlength="64" required value="${safe(existing?.deviceNumber || '')}" placeholder="DEV-001" /></div>
+      <div class="field full"><label for="deviceOwnerDepartment">所属团队</label>${departmentField}</div>
       <div class="field full"><label>Device name</label><input name="deviceName" required value="${safe(existing?.deviceName || '')}" placeholder="Control cabinet" /></div>
       <div class="field full device-quantity-field"><label>设备数量</label><div class="device-quantity-row"><input name="quantity" type="text" maxlength="128" required value="${safe(existing?.quantity ?? '1')}" placeholder="例如：2套+1套备用" /><strong class="unit-total" id="unitTotal">${window.t('Total sheets')}: ${sheetTotal(units)}</strong></div></div>
       <div class="field full"><label>Assignment method</label><select name="assignmentMode" id="assignmentMode"><option value="unit" ${assignmentMode === 'unit' ? 'selected' : ''}>Assign by unit</option><option value="device" ${assignmentMode === 'device' ? 'selected' : ''}>Assign entire device to a team</option></select><span class="person-email">Hold Ctrl to select multiple designers. Shared sheets are split equally.</span></div>
       <div class="field full ${assignmentMode === 'device' ? '' : 'hidden'}" id="deviceAssigneeField"><label>Device collaborators</label><select name="deviceDesigners" id="deviceDesigners" multiple size="4" aria-label="Device collaborators">${designerOptions(existing?.designers || [])}</select><span class="person-email">The selected team shares all unit sheets on this device equally.</span></div>
-      ${unitEditorMarkup(units, assignmentMode, new Set((existing?.updates || []).flatMap(update => Array.isArray(update.units) ? update.units.map(unit => String(unit.id || '')) : [])))}
+      ${unitEditorMarkup(units, assignmentMode)}
       <div class="field full"><label>Device screenshot</label>
         <input id="deviceScreenshotKey" name="screenshotKey" type="hidden" value="${safe(existing?.screenshotKey || '')}" />
         <div class="image-paste-zone" contenteditable="true" data-device-screenshot-paste data-placeholder="${window.t('Click here, then paste a screenshot (Ctrl+V)')}" aria-label="粘贴设备截图"></div>
@@ -959,7 +1179,9 @@
       ${existing ? `<div class="field"><label>${window.t('Submission status')}</label><select name="deviceSubmissionStatus" id="deviceSubmissionStatus"><option value="unsubmitted" ${existing.returnedAt?'':'selected'}>${window.t('Not submitted')}</option><option value="submitted" ${existing.returnedAt?'selected':''}>${window.t('Submitted')}</option></select></div>
       <div class="field"><label>Drawings returned time</label><input name="returnedAt" id="deviceReturnedAt" type="datetime-local" value="${localInput(existing.returnedAt)}" ${existing.returnedAt?'':'disabled'} /></div>` : ''}
     </div>`;
+    const initialRows = new Map();
     window.openWorkspaceModal(existing ? 'Edit device' : 'Add device', body, existing ? 'Save changes' : 'Add device', async form => {
+      if (editLock && !editLock.valid) return false;
       const project = form.get('project');
       const deviceNumber = form.get('deviceNumber').trim();
       if (state().devices.some(device => device.id !== existing?.id && device.project === project && String(device.deviceNumber).trim().toLowerCase() === deviceNumber.toLowerCase())) {
@@ -967,19 +1189,28 @@
       }
       const quantity = form.get('quantity').trim();
       if (!quantity) { window.showToast('Enter the device quantity.'); return false; }
-      if (!createdByDepartment) { window.showToast('Choose a team before creating this device.'); return false; }
+      const selectedDepartment = isAdmin
+        ? String(form.get('deviceOwnerDepartment') || '').trim()
+        : (existing ? deviceDepartment : currentDepartment());
+      const keepsExistingDepartment = Boolean(existing && selectedDepartment && selectedDepartment === deviceDepartment);
+      if (isAdmin && !keepsExistingDepartment && !window.getWorkspaceDepartments().includes(selectedDepartment)) {
+        window.showToast('请选择所属团队');
+        return false;
+      }
+      const createdByDepartment = isAdmin && keepsExistingDepartment
+        ? existing.createdByDepartment : selectedDepartment;
       const assignmentMode = String(form.get('assignmentMode') || 'unit');
       const deviceDesigners = [...document.getElementById('deviceDesigners').selectedOptions].map(option => option.value);
-      if (assignmentMode === 'device' && !deviceDesigners.length) { window.showToast('Select at least one device collaborator.'); return false; }
-      const deviceUnits = collectUnits(form, assignmentMode, existing?.units || []);
+      const deviceUnits = collectUnits(assignmentMode, existing, initialRows);
       if (!deviceUnits) return false;
+      if (deviceUnits.length && assignmentMode === 'device' && !deviceDesigners.length) { window.showToast('Select at least one device collaborator.'); return false; }
       const screenshotFile = pendingScreenshotFile;
       const previousScreenshotKey = existing?.screenshotKey || '';
       let screenshotKey = String(form.get('screenshotKey') || '');
       if (screenshotFile instanceof File && screenshotFile.size > 0) {
         if (screenshotFile.size > 5 * 1024 * 1024) { window.showToast('Screenshot must be smaller than 5 MB.'); return false; }
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(screenshotFile.type)) { window.showToast('Choose a JPG, PNG, or WebP screenshot.'); return false; }
-        if (!window.isWorkspaceShared()) {
+        if (!editLock && !window.isWorkspaceShared()) {
           screenshotKey = await localScreenshotData(screenshotFile);
         } else {
           const upload = new FormData();
@@ -990,13 +1221,26 @@
           screenshotKey = result.key;
         }
       }
-      const receivedAt = toIso(form.get('receivedAt'));
+      const receivedAt = existing && form.get('receivedAt') === localInput(existing.receivedAt)
+        ? existing.receivedAt : toIso(form.get('receivedAt'));
       const submitted = form.get('deviceSubmissionStatus') === 'submitted';
-      const returnedAt = submitted ? (toIso(form.get('returnedAt')) || new Date().toISOString()) : null;
+      const returnedAt = submitted
+        ? (existing?.returnedAt && form.get('returnedAt') === localInput(existing.returnedAt)
+          ? existing.returnedAt : (toIso(form.get('returnedAt')) || new Date().toISOString()))
+        : (existing && !existing.returnedAt ? existing.returnedAt : null);
       const data = existing ? { ...existing, createdByDepartment, project, deviceNumber, deviceName: form.get('deviceName').trim(), quantity, assignmentMode, designers: assignmentMode === 'device' ? deviceDesigners : [], units: deviceUnits, sheets: sheetTotal(deviceUnits), screenshotKey, receivedAt, returnedAt } : {
-        id: `d${Date.now()}`, project, deviceNumber, deviceName: form.get('deviceName').trim(), quantity, assignmentMode, designers: assignmentMode === 'device' ? deviceDesigners : [],
+        id: `d${Date.now()}`, createdByAccountId: window.getWorkspaceAccess?.().accountId, project, deviceNumber, deviceName: form.get('deviceName').trim(), quantity, assignmentMode, designers: assignmentMode === 'device' ? deviceDesigners : [],
         createdByDepartment, units: deviceUnits, sheets: sheetTotal(deviceUnits), screenshotKey, receivedAt, returnedAt, updates: []
       };
+      if (editLock) {
+        const saved = await saveDeviceEdit(existing, data, undefined, editLock);
+        if (!saved) {
+          if (screenshotFile && screenshotKey !== previousScreenshotKey) removeStoredScreenshot(screenshotKey);
+          return false;
+        }
+        if (previousScreenshotKey && previousScreenshotKey !== screenshotKey) removeStoredScreenshot(previousScreenshotKey);
+        return true;
+      }
       const latest = state();
       if (existing) latest.devices[latest.devices.findIndex(device => device.id === existing.id)] = data;
       else latest.devices.unshift(data);
@@ -1007,8 +1251,30 @@
       }
       if (previousScreenshotKey && previousScreenshotKey !== screenshotKey) removeStoredScreenshot(previousScreenshotKey);
       return true;
-    }, { startFullscreen: true });
+    }, { startFullscreen: true, onClose: editLock?.release });
+    if (existing) {
+      const exportButton = document.createElement('button');
+      exportButton.type = 'button';
+      exportButton.className = 'btn btn-secondary btn-small';
+      exportButton.textContent = '导出设备 Excel';
+      exportButton.title = '导出已保存的设备数据';
+      exportButton.addEventListener('click', async () => {
+        exportButton.disabled = true;
+        try {
+          await window.deviceExcel.exportDevice(existing);
+        } catch (error) {
+          window.showToast(error.message || '导出设备 Excel 失败。');
+        } finally {
+          exportButton.disabled = false;
+        }
+      });
+      document.querySelector('#modalForm')?.closest('.modal')?.querySelector('.modal-head-actions')?.prepend(exportButton);
+    }
     bindUnitEditor(assignmentMode);
+    document.querySelectorAll('#unitRows [data-unit-row]').forEach(row => {
+      const values = readUnitRow(row);
+      if (values.id) initialRows.set(values.id, values);
+    });
     const assignmentModeSelect = document.getElementById('assignmentMode');
     const deviceAssigneeField = document.getElementById('deviceAssigneeField');
     const syncAssignmentMode = () => {
@@ -1063,6 +1329,7 @@
       pendingScreenshotFile = file;
       showScreenshotPreview(file, `${window.t('Pasted image')}: ${file.name}`);
     });
+    return document.getElementById('modalForm');
   }
 
   function showReadOnlyModal(title, body, { hideCancel = false } = {}) {
@@ -1089,7 +1356,7 @@
     }
     const db = state();
     const edit = event.target.closest('[data-edit-device]');
-    if (edit) deviceForm(db.devices.find(device => device.id === edit.dataset.editDevice));
+    if (edit) openDeviceEdit(db.devices.find(device => device.id === edit.dataset.editDevice));
     const unitHistory = event.target.closest('[data-view-unit-updates]');
     if (unitHistory) showUnitUpdateHistory(db.devices.find(device => device.id === unitHistory.dataset.viewUnitUpdates));
     const screenshot = event.target.closest('[data-view-screenshot]');

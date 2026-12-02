@@ -3,26 +3,23 @@ let adminUsers=[];
 
 const adminRequest=async(url,options={})=>{
   const response=await fetch(url,{...options,headers:{...(options.body?{'content-type':'application/json'}:{}),...(options.headers||{})}});
-  const body=await response.json();
-  if(!response.ok)throw new Error(body.error||'请求失败。');
+  const body=await response.json().catch(()=>null);
+  if(!response.ok)throw new Error(body?.error||`请求失败（HTTP ${response.status}）。`);
+  if(!body)throw new Error('服务返回了无法识别的数据。');
   return body;
 };
 
 async function loadAdmin(){
-  if(userRole!=='admin'&&userRole!=='head')return;
+  if(userRole!=='admin')return;
   try{
     const subtitle=document.querySelector('#view-admin .page-head .subtitle');
-    if(subtitle)subtitle.textContent=userRole==='admin'?'管理账户、人员、部门、项目日志输入项和专用软件下载。':'管理部门、项目日志输入项和专用软件下载。';
+    if(subtitle)subtitle.textContent='管理账户、人员、部门、项目日志输入项和专用软件下载。';
     const settings=await adminRequest('/api/admin/settings');
     const loadedSettings=settings.settings||{};
     adminSettings={...loadedSettings,projectNoteFields:(loadedSettings.projectNoteFields||[]).map(field=>{const legacyDropdown=field.type==='select',type=legacyDropdown?'image':['number','date'].includes(field.type)?'text':field.type,options=legacyDropdown?(field.options||[]).map(option=>String(option).includes('|')?String(option):`${option}|`):(field.options||[]);return {...field,type,options}})};
     const peopleSection=document.getElementById('adminPeopleSection');
-    if(userRole==='admin'){
-      const users=await adminRequest('/api/admin/users');adminUsers=users.users;peopleSection?.classList.remove('hidden');
-      await loadWorkspace();renderAdminUsers();
-    }else{
-      adminUsers=[];peopleSection?.classList.add('hidden');
-    }
+    const users=await adminRequest('/api/admin/users');adminUsers=users.users;peopleSection?.classList.remove('hidden');
+    await loadWorkspace();renderAdminUsers();
     workspaceSettings={...workspaceSettings,projectNoteFields:adminSettings.projectNoteFields};
     renderAdminSettings();
   }catch(error){toast(error.message)}
@@ -73,8 +70,11 @@ function renderAdminUsers(){
     const departments=[...adminSettings.departments];
     if(person?.department&&!departments.includes(person.department))departments.push(person.department);
     const departmentControl=person?`<select data-user-department="${safe(user.id)}" data-i18n-preserve>${departments.map(name=>`<option value="${safe(name)}" ${person.department===name?'selected':''}>${safe(name)}</option>`).join('')}</select>`:'—';
-    return `<tr><td><div class="admin-user-cell">${avatarMarkup(avatarPerson,'mini-avatar admin-user-avatar')}<span>${safe(user.id)}</span>${person?`<button type="button" class="icon-only admin-user-edit" data-edit-person="${safe(person.id)}" aria-label="编辑资料" title="编辑资料"></button>`:''}</div></td><td><select data-user-role="${safe(user.id)}"><option value="user" ${user.role==='user'?'selected':''}>设计师</option><option value="head" ${user.role==='head'?'selected':''}>头儿</option><option value="admin" ${user.role==='admin'?'selected':''}>管理员</option></select></td><td>${departmentControl}</td><td>${safe(accountCreatedAtLabel(user.createdAt))}</td><td><div class="row-actions"><button type="button" class="icon-only" data-reset-user="${safe(user.id)}" aria-label="重置密码" title="重置密码"></button><button type="button" class="icon-only" data-delete-user="${safe(user.id)}" aria-label="删除账号" title="删除账号"></button></div></td></tr>`
-  },'<tr><td colspan="5" class="empty">暂无账号。</td></tr>');
+    const statusControl = user.role==='admin'
+      ? (user.status==='disabled'?'禁止':'激活')
+      : `<select data-user-status="${safe(user.id)}" aria-label="账户状态">${user.status?'':'<option value="" selected disabled>—</option>'}<option value="active" ${user.status==='active'?'selected':''}>激活</option><option value="disabled" ${user.status==='disabled'?'selected':''}>禁止</option></select>`;
+    return `<tr><td><div class="admin-user-cell">${avatarMarkup(avatarPerson,'mini-avatar admin-user-avatar')}<span>${safe(user.id)}</span>${person?`<button type="button" class="icon-only admin-user-edit" data-edit-person="${safe(person.id)}" aria-label="编辑资料" title="编辑资料"></button>`:''}</div></td><td><select data-user-role="${safe(user.id)}"><option value="user" ${user.role==='user'?'selected':''}>设计师</option><option value="head" ${user.role==='head'?'selected':''}>队长</option><option value="admin" ${user.role==='admin'?'selected':''}>管理员</option></select></td><td>${statusControl}</td><td>${departmentControl}</td><td>${safe(accountCreatedAtLabel(user.createdAt))}</td><td><div class="row-actions"><button type="button" class="icon-only" data-reset-user="${safe(user.id)}" aria-label="重置密码" title="重置密码"></button><button type="button" class="icon-only" data-delete-user="${safe(user.id)}" aria-label="删除账号" title="删除账号"></button></div></td></tr>`
+  },'<tr><td colspan="6" class="empty">暂无账号。</td></tr>');
 }
 window.renderAdminUsers=renderAdminUsers;
 
@@ -101,7 +101,7 @@ function collectNoteFields(){
 }
 
 async function saveAdminConfiguration(){
-  if(userRole!=='admin'&&userRole!=='head')return;
+  if(userRole!=='admin')return;
   const settings={departments:adminSettings.departments,projectNoteFields:collectNoteFields()};
   for(const field of settings.projectNoteFields.filter(item=>item.type==='image')){
     const items=field.options.map(imageOptionParts);
@@ -192,6 +192,28 @@ document.getElementById('projectNoteFieldRows')?.addEventListener('click',event=
   adminSettings.projectNoteFields.splice(index,1);renderAdminSettings();
 });
 document.getElementById('adminUserRows')?.addEventListener('change',async event=>{
+  const statusSelect=event.target.closest('[data-user-status]');
+  if(statusSelect){
+    const user=adminUsers.find(item=>item.id===statusSelect.dataset.userStatus);
+    if(!user)return;
+    if(!user.status){
+      statusSelect.value='';
+      toast('当前服务尚未加载账户状态功能，请重启本地服务后刷新页面。');
+      return;
+    }
+    statusSelect.disabled=true;
+    try{
+      const result=await adminRequest(`/api/admin/users/${encodeURIComponent(user.id)}/status`,{method:'PUT',body:JSON.stringify({status:statusSelect.value})});
+      user.status=result.status;
+      toast('账户状态已更新。');
+    }catch(error){
+      statusSelect.value=user.status;
+      toast(error.message);
+    }finally{
+      statusSelect.disabled=false;
+    }
+    return;
+  }
   const roleSelect=event.target.closest('[data-user-role]'),departmentSelect=event.target.closest('[data-user-department]');
   if(roleSelect){
     try{await adminRequest(`/api/admin/users/${encodeURIComponent(roleSelect.dataset.userRole)}/role`,{method:'PUT',body:JSON.stringify({role:roleSelect.value})});const result=await adminRequest('/api/admin/users');adminUsers=result.users;await loadWorkspace();renderAdminUsers();toast('账户权限已更新。')}
