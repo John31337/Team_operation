@@ -43,7 +43,7 @@
   function projectContext(projectId, state = window.getWorkspaceState()) {
     const project = state.projects.find(item => item.id === projectId);
     if (!project) return { project: null, devices: [], dateRange: null };
-    const devices = state.devices.filter(device => device.project === project.id);
+    const devices = state.devices.filter(device => device.project === project.id && !window.isAdministrativeDepartment(window.deviceOwningDepartment(device)));
     return { project, devices, dateRange: projectDateRange(devices) };
   }
 

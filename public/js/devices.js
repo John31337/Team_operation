@@ -1,7 +1,7 @@
 (() => {
   const unitSheetDigits = /^[0-9]*$/;
   const state = () => window.getWorkspaceState();
-  const assignablePeople = () => state().people.filter(person => String(person.accountRole || '').toLowerCase() !== 'admin');
+  const assignablePeople = () => state().people.filter(person => String(person.accountRole || '').toLowerCase() !== 'admin' && !window.isAdministrativeDepartment(person.department));
   const safe = value => window.safeText(value ?? '');
   const projectName = id => window.projectById(id)?.name || 'Unknown project';
   const projectNumber = id => window.projectById(id)?.code || window.projectById(id)?.name || '—';
@@ -800,7 +800,8 @@
     ).join('');
     filter.value = db.projects.some(project => project.id === selected) || selected === 'all' ? selected : 'all';
     let devices = [...db.devices];
-    if (selectedTeam !== 'all') devices = devices.filter(device => {
+    if (window.isAdministrativeDepartment(selectedTeam)) devices = [];
+    else if (selectedTeam !== 'all') devices = devices.filter(device => {
       const assignedDepartment = String(device.createdByDepartment || device.ownerDepartment || '').trim();
       const creator = String(device.createdByAccountId || '').toLowerCase();
       return (!assignedDepartment && creator && creator === String(access.accountId || '').toLowerCase())
@@ -1145,11 +1146,15 @@
     }
     if (!db.projects.length) { window.showToast('Add a project before adding devices.'); return; }
     const isAdmin = window.getWorkspaceAccess?.().role === 'admin';
-    const departments = window.getWorkspaceDepartments();
+    const departments = window.getAssignableDepartments();
     const deviceDepartment = existing ? window.deviceOwningDepartment(existing) : currentDepartment();
+    if (!isAdmin && window.isAdministrativeDepartment(deviceDepartment)) {
+      window.showToast('管理部不承接设备。');
+      return;
+    }
     const selectedTeam = existing ? deviceDepartment : document.getElementById('deviceDepartmentFilter')?.value;
-    const departmentOptions = existing && deviceDepartment && !departments.includes(deviceDepartment)
-      ? [deviceDepartment, ...departments] : departments;
+    const departmentOptions = existing && deviceDepartment && !window.isAdministrativeDepartment(deviceDepartment)
+      && !departments.includes(deviceDepartment) ? [deviceDepartment, ...departments] : departments;
     const departmentField = isAdmin
       ? `<select id="deviceOwnerDepartment" name="deviceOwnerDepartment" required><option value="">请选择所属团队</option>${departmentOptions.map(department => `<option value="${safe(department)}" data-i18n-preserve ${selectedTeam === department ? 'selected' : ''}>${safe(department)}</option>`).join('')}</select>`
       : `<input id="deviceOwnerDepartment" value="${safe(deviceDepartment || '未分配')}" readonly />`;
@@ -1193,7 +1198,7 @@
         ? String(form.get('deviceOwnerDepartment') || '').trim()
         : (existing ? deviceDepartment : currentDepartment());
       const keepsExistingDepartment = Boolean(existing && selectedDepartment && selectedDepartment === deviceDepartment);
-      if (isAdmin && !keepsExistingDepartment && !window.getWorkspaceDepartments().includes(selectedDepartment)) {
+      if (isAdmin && !keepsExistingDepartment && !window.getAssignableDepartments().includes(selectedDepartment)) {
         window.showToast('请选择所属团队');
         return false;
       }

@@ -486,6 +486,203 @@
     if (!reverseTranslations[chinese]) reverseTranslations[chinese] = english;
   }
   const chineseToEnglish = {
+    "聊天": "Chat",
+    "视频会议": "Video Meeting",
+    "通讯录": "Contacts",
+    "＋ 建群": "+ New group",
+    "搜索姓名、账号或群名": "Search names, accounts, or groups",
+    "搜索联系人和群聊": "Search contacts and groups",
+    "联系人和群聊": "Contacts and groups",
+    "选择联系人或群聊": "Select a contact or group",
+    "语音通话": "Voice call",
+    "视频通话": "Video call",
+    "屏幕共享": "Screen sharing",
+    "添加成员": "Add members",
+    "清理记录": "Clear history",
+    "解散群聊": "Disband group",
+    "正在加载更早消息…": "Loading older messages…",
+    "聊天记录": "Chat history",
+    "消息操作": "Message actions",
+    "引用": "Quote",
+    "撤回": "Recall",
+    "取消引用": "Remove quote",
+    "消息": "Message",
+    "输入消息，或 Ctrl+V 粘贴截图和文件": "Type a message, or press Ctrl+V to paste screenshots and files",
+    "服务器上的完整路径（文件或文件夹）": "Full server path (file or folder)",
+    "直接粘贴，例如 E:\\文档\\项目资料": "Paste a full path, for example E:\\Documents\\Projects",
+    "选择附件": "Choose attachment",
+    "添加附件": "Add attachment",
+    "上传文件夹": "Upload folder",
+    "移除": "Remove",
+    "发送": "Send",
+    "Enter 发送，Ctrl+Enter 或 Shift+Enter 换行": "Enter to send. Ctrl+Enter or Shift+Enter for a new line.",
+    "创建群聊": "Create group",
+    "群名称": "Group name",
+    "选择成员": "Select members",
+    "图片预览": "Image preview",
+    "关闭图片预览": "Close image preview",
+    "在线": "Online",
+    "离线": "Offline",
+    "账号已停用": "Account disabled",
+    "未开通账号": "No account",
+    "群聊 ·": "Group chat ·",
+    "没有匹配的联系人或群聊": "No matching contacts or groups",
+    "暂无联系人和群聊。": "No contacts or groups yet.",
+    "添加群成员": "Add group members",
+    "暂无可添加的联系人。": "No contacts available to add.",
+    "请至少选择一位成员。": "Select at least one member.",
+    "单次上传最多 2 GB。": "The upload limit is 2 GB.",
+    "每条消息可带一个附件，已添加第一个文件。": "Only one attachment per message. The first file was added.",
+    "一个文件夹最多可上传 10000 个文件和子文件夹。": "A folder can contain up to 10,000 files and subfolders.",
+    "浏览器没有提供可读取的文件夹。请点「上传文件夹」选择，或把文件夹拖进聊天输入区。": "The browser could not read the folder. Choose Upload folder or drag it into the chat composer.",
+    "正在读取文件夹…": "Reading folder…",
+    "浏览器只收到了路径。请用「添加附件」或「上传文件夹」选择本机内容。": "The browser received only the path. Choose Add attachment or Upload folder to select local files.",
+    "分享服务器原件时，请粘贴完整路径。上传本机文件夹时，请点「上传文件夹」。": "Paste the full path to share a server file. To upload a local folder, choose Upload folder.",
+    "保存到": "Save to",
+    "由浏览器处理下载。要选择位置，请在浏览器下载设置中开启「每次下载前询问保存位置」。": "The browser handles this download. Enable Ask where to save each file in your browser settings to choose a location.",
+    "正在保存…": "Saving…",
+    "正在下载…": "Downloading…",
+    "已保存 · 100%": "Saved · 100%",
+    "已下载 · 100%": "Downloaded · 100%",
+    "请在浏览器的下载列表查看进度。": "Check your browser’s downloads list for progress.",
+    "下载失败，请重试。": "Download failed. Try again.",
+    "已保存": "Saved",
+    "保存失败，请重试。": "Could not save. Try again.",
+    "原消息已撤回": "The original message was recalled",
+    "你撤回了一条消息": "You recalled a message",
+    "该消息已撤回": "This message was recalled",
+    "引用的原消息已撤回。": "The quoted message was recalled.",
+    "视频会议邀请": "Video meeting invitation",
+    "加入视频会议": "Join video meeting",
+    "聊天记录已清理。": "Chat history cleared.",
+    "发送中…": "Sending…",
+    "已发送": "Sent",
+    "聊天服务暂时不可用，请重试。": "Chat is temporarily unavailable. Try again.",
+    "当前服务未加载聊天接口。请重启网站服务后刷新。": "The chat API is unavailable. Restart the web service and refresh.",
+    "对方共享的屏幕": "Shared screen",
+    "对方画面": "Remote video",
+    "本地预览": "Local preview",
+    "全屏": "Full screen",
+    "退出全屏": "Exit full screen",
+    "画质": "Quality",
+    "流畅": "Smooth",
+    "均衡": "Balanced",
+    "清晰": "High detail",
+    "开启麦克风": "Turn on microphone",
+    "关闭麦克风": "Turn off microphone",
+    "共享屏幕": "Share screen",
+    "停止共享": "Stop sharing",
+    "接听": "Accept",
+    "拒绝": "Decline",
+    "挂断": "Hang up",
+    "对方当前无法接听。": "The other user is unavailable.",
+    "当前正在通话。": "A call is already in progress.",
+    "通话已拒绝。": "Call declined.",
+    "对方未接听。": "No answer.",
+    "通话连接已中断。": "The call was disconnected.",
+    "通话已结束。": "Call ended.",
+    "无法建立通话。": "Could not start the call.",
+    "通话需要通过 HTTPS 访问工作区。": "Open the workspace over HTTPS to make calls.",
+    "当前浏览器不支持通话。": "This browser does not support calls.",
+    "无法读取通话配置。": "Could not load call settings.",
+    "无法切换全屏显示。": "Could not switch full-screen mode.",
+    "浏览器未能调整采集画质。": "The browser could not change capture quality.",
+    "未授权使用麦克风。": "Microphone access was denied.",
+    "无法切换麦克风。": "Could not toggle the microphone.",
+    "当前浏览器不支持屏幕共享。": "This browser does not support screen sharing.",
+    "屏幕共享已停止。": "Screen sharing stopped.",
+    "无法停止屏幕共享。": "Could not stop screen sharing.",
+    "未授权或已取消屏幕共享。": "Screen sharing was canceled or denied.",
+    "无法共享屏幕。": "Could not share the screen.",
+    "无法切换屏幕共享。": "Could not toggle screen sharing.",
+    "未收到对方的通话连接信息，请重试。": "No connection information arrived from the other user. Try again.",
+    "无法建立媒体连接。请确认双方网络可以直连，跨网络时请配置 TURN 中继。": "Could not connect media. Check whether both networks can connect directly or configure a TURN relay.",
+    "无法建立媒体连接，请检查网络或 TURN 中继配置后重试。": "Could not connect media. Check the network or TURN settings and try again.",
+    "连接已建立，但无法发送共享画面。": "Connected, but the shared screen could not be sent.",
+    "正在切换到服务器转发…": "Switching to the server relay…",
+    "正在共享屏幕（服务器转发，无音频）": "Sharing screen via the server (no audio)",
+    "正在等待共享画面（服务器转发）": "Waiting for screen sharing via the server",
+    "服务器未收到共享画面。": "The server did not receive the shared screen.",
+    "无法通过服务器发送共享画面。": "Could not send the shared screen via the server.",
+    "正在接收共享画面（服务器转发，无音频）": "Receiving the shared screen via the server (no audio)",
+    "通话中": "In call",
+    "正在恢复通话连接…": "Reconnecting the call…",
+    "正在连接…": "Connecting…",
+    "等待对方接听…": "Waiting for an answer…",
+    "通话服务尚未连接，请稍后再试。": "The call service is not connected. Try again shortly.",
+    "请选择要共享的屏幕或窗口…": "Choose a screen or window to share…",
+    "正在准备通话设备…": "Preparing call devices…",
+    "正在接听屏幕共享…": "Joining screen sharing…",
+    "已拒绝通话邀请。": "Call invitation declined.",
+    "复制邀请链接": "Copy invite link",
+    "会议控制": "Meeting controls",
+    "创建会议": "Create meeting",
+    "加入会议": "Join meeting",
+    "开启摄像头": "Turn on camera",
+    "关闭摄像头": "Turn off camera",
+    "播放参会音视频": "Play meeting audio and video",
+    "离开会议": "Leave meeting",
+    "邀请对象": "Invitees",
+    "请选择邀请对象": "Select invitees",
+    "所有在线用户": "All online users",
+    "当前没有其他在线用户。": "No other users are online right now.",
+    "发送邀请": "Send invitation",
+    "邀请链接": "Invite link",
+    "会议共享画面": "Shared meeting screen",
+    "参会成员": "Participants",
+    "会议链接无效，请向发起人索取正确的链接。": "This meeting link is invalid. Ask the organizer for a new link.",
+    "请通过 HTTPS 地址打开会议。仅在本机测试时，可使用 localhost。": "Open the meeting over HTTPS. For local testing, localhost also works.",
+    "此浏览器不支持视频会议，请换用其他浏览器。": "This browser does not support video meetings. Try another browser.",
+    "加入后可按需开启麦克风和摄像头。": "You can turn on your microphone or camera after joining.",
+    "暂无可邀请的用户。": "No users are available to invite.",
+    "正在发送邀请…": "Sending invitation…",
+    "你正在共享屏幕": "You are sharing your screen",
+    "无法发送共享画面。": "Could not send the shared screen.",
+    "已有参会者正在共享屏幕。": "A participant is already sharing their screen.",
+    "无法打开屏幕共享，请检查浏览器设置。": "Could not start screen sharing. Check your browser settings.",
+    "无法开启会议音频转发，请重新加入会议。": "Could not start relaying meeting audio. Rejoin the meeting.",
+    "没有符合条件的收件人。": "No eligible recipients.",
+    "已加入会议。复制邀请链接，邀请同事加入。": "You joined the meeting. Send an invitation or copy the invite link.",
+    "正在加入会议…": "Joining meeting…",
+    "我": "Me",
+    "部分音视频连接失败，可离开会议后重新加入。": "Some media connections failed. Leave and rejoin the meeting to try again.",
+    "登录已过期。": "Your session expired.",
+    "会议已满，最多 6 人。": "The meeting is full (6 participants maximum).",
+    "会议连接已断开，请重新加入。": "The meeting connection closed. Rejoin to continue.",
+    "无法连接会议服务，请重试。": "Could not connect to the meeting service. Try again.",
+    "已离开会议。": "You left the meeting.",
+    "邀请链接已复制。": "Invite link copied.",
+    "发送邀请失败，请重试。": "Could not send the invitation. Try again.",
+    "麦克风": "microphone",
+    "摄像头": "camera",
+    "桌面通知": "Desktop notifications",
+    "开启桌面通知": "Turn on desktop notifications",
+    "关闭桌面通知": "Turn off desktop notifications",
+    "新消息 ·": "New message ·",
+    "发送了附件": "Sent an attachment",
+    "桌面通知已关闭。": "Desktop notifications are off.",
+    "桌面通知需要 HTTPS，或使用本机 localhost 地址。": "Desktop notifications require HTTPS or localhost.",
+    "桌面通知已开启。": "Desktop notifications are on.",
+    "请在浏览器的网站权限中允许通知。": "Allow notifications in your browser's site settings.",
+    "无法启用桌面通知，请检查浏览器设置。": "Could not enable desktop notifications. Check your browser settings.",
+    "上传内容或文件数量超出限制。": "The upload size or file count exceeds the limit.",
+    "只有本团队的管理员和队长可以清理群聊记录。": "Only administrators and team leads in this team can clear group history.",
+    "只有队长和管理员可以解散群聊。": "Only team leads and administrators can disband groups.",
+    "只能撤回自己在当前会话中发送的消息。": "You can only recall your own messages in this conversation.",
+    "引用的消息在当前会话中不可用。": "The quoted message is unavailable in this conversation.",
+    "找不到可共享的文件或文件夹，请检查路径和服务器读取权限。": "The file or folder could not be found. Check the path and server permissions.",
+    "文件夹名称、路径或文件数量无效。": "The folder name, path, or file count is invalid.",
+    "服务器上的文件或文件夹已移动或无法读取。": "The server file or folder was moved or cannot be read.",
+    "消息分页参数无效。": "Invalid message pagination.",
+    "该会话已不可用。": "This conversation is unavailable.",
+    "该群聊不可用。": "This group is unavailable.",
+    "该联系人不可用。": "This contact is unavailable.",
+    "请在服务器本机以管理员账号操作。": "Use an administrator account on the server computer.",
+    "请填写群名称，并至少选择一位已启用账号的成员。": "Enter a group name and select at least one member with an active account.",
+    "请输入服务器上文件或文件夹的完整路径。": "Enter the full path to a file or folder on the server.",
+    "请输入消息或选择附件。单条消息最多 2000 字。": "Enter a message or attach a file. Messages are limited to 2,000 characters.",
+    "请选择要添加的成员。": "Select members to add.",
+
     '管理': 'Administration', '管理员': 'Administrator', '队长': 'Team lead', '设计师': 'Designer',
     '运营': 'Operations', '运营 ': 'Operations ', '概览': 'Overview', '欢迎回来，': 'Welcome back, ',
     '查看项目状态，安排下一步工作，让每个任务都有清晰的负责人。': 'Track project status, plan the next steps, and keep every task clearly assigned.',
@@ -603,6 +800,39 @@
     return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' }).format(date);
   }
 
+  const communicationPatterns = [
+    [/^正在下载 (\d+)%$/, (_, percent) => `Downloading ${percent}%`],
+    [/^已下载 ([\d.]+) MB…$/, (_, size) => `Downloaded ${size} MB…`],
+    [/^群聊 · (\d+) 人$/, (_, count) => `Group chat · ${count} members`],
+    [/^（(\d+) 人）$/, (_, count) => ` (${count} ${count === '1' ? 'member' : 'members'})`],
+    [/^(\d+) 条(群消息)?未读$/, (_, count, group) => `${count} unread ${group ? 'group ' : ''}${count === '1' ? 'message' : 'messages'}`],
+    [/^(.+) · (在线|离线|账号已停用|未开通账号)$/, (_, id, status) => `${id} · ${chineseToEnglish[status]}`],
+    [/^我 · (.+)$/, (_, time) => `Me · ${time}`],
+    [/^(保存到：|预览待发送图片 |预览 )(.+)$/, (_, action, file) => `${action === '保存到：' ? 'Save to: ' : 'Preview '}${file}`],
+    [/^(.+) · 附件已过期$/, (_, file) => `${file} · Attachment expired`],
+    [/^清理后，(群内所有成员|你自己)将看不到当前会话的已有消息。确定清理？$/, (_, who) =>
+      `Clear existing messages for ${who === '你自己' ? 'yourself' : 'all group members'}?`],
+    [/^确定解散「(.+)」？群成员将无法继续查看群消息和附件。$/, (_, name) =>
+      `Disband “${name}”? Members will lose access to its messages and attachments.`],
+    [/^已向 (\d+) 位用户发送邀请。$/, (_, count) => `Invitation sent to ${count} ${count === '1' ? 'user' : 'users'}.`],
+    [/^(\d+) 人在会议中$/, (_, count) => `${count} participants in the meeting`],
+    [/^(.+)正在共享屏幕$/, (_, name) => `${name} is sharing their screen`],
+    [/^(.+)的摄像头画面$/, (_, name) => `${name}’s camera`],
+    [/^(.+) · (连接中|连接中断|正在切换到服务器转发|服务器转发)$/, (_, name, state) => {
+      const labels = { 连接中: 'Connecting', 连接中断: 'Disconnected', 正在切换到服务器转发: 'Switching to relay', 服务器转发: 'Server relay' };
+      return `${name} · ${labels[state]}`;
+    }],
+    [/^(.+)已断开。$/, (_, device) => `${chineseToEnglish[device] || device} disconnected.`],
+    [/^请在浏览器中允许访问(.+)$/, (_, device) => `Allow access to the ${chineseToEnglish[device] || device} in your browser.`],
+    [/^找不到可用的(.+)$/, (_, device) => `No ${chineseToEnglish[device] || device} is available.`],
+    [/^(.+)切换失败，请重试。$/, (_, device) => `Could not toggle the ${chineseToEnglish[device] || device}. Try again.`],
+    [/^请允许浏览器使用(麦克风和摄像头|麦克风)后再通话。$/, (_, device) => `Allow the browser to use your ${device === '麦克风' ? 'microphone' : 'microphone and camera'} before calling.`],
+    [/^无法使用(麦克风和摄像头|麦克风)。$/, (_, device) => `Could not access the ${device === '麦克风' ? 'microphone' : 'microphone and camera'}.`],
+    [/^(语音通话|视频通话)中$/, (_, mode) => `${chineseToEnglish[mode]} in progress`],
+    [/^邀请你进行(语音通话|视频通话|屏幕共享)$/, (_, mode) => `Incoming ${chineseToEnglish[mode].toLowerCase()} invitation`],
+    [/^未接(语音通话|视频通话|屏幕共享)邀请。$/, (_, mode) => `Missed ${chineseToEnglish[mode].toLowerCase()} invitation.`],
+  ];
+
   function translate(source) {
     if (language === 'en') {
       const exact = chineseToEnglish[source] || reverseTranslations[source];
@@ -611,6 +841,10 @@
       if (trimmedSource !== source) {
         const trimmedExact = chineseToEnglish[trimmedSource] || reverseTranslations[trimmedSource];
         if (trimmedExact) return `${source.slice(0, source.indexOf(trimmedSource))}${trimmedExact}${source.slice(source.indexOf(trimmedSource) + trimmedSource.length)}`;
+      }
+      for (const [pattern, format] of communicationPatterns) {
+        const match = source.match(pattern);
+        if (match) return format(...match);
       }
       let match = source.match(/^团队( · (.+))?$/);
       if (match) return `Team${match[1] ? ` · ${match[2]}` : ''}`;
@@ -725,7 +959,9 @@
 
   function translateAttributes(element) {
     if (element.closest('[data-i18n-preserve]')) return;
-    for (const name of ['placeholder', 'aria-label', 'title', 'alt']) {
+    const attributes = ['placeholder', 'aria-label', 'title', 'alt'];
+    if (element.tagName === 'OPTGROUP') attributes.push('label');
+    for (const name of attributes) {
       if (!element.hasAttribute(name)) continue;
       let sources = attributeSources.get(element);
       if (!sources) {
@@ -733,16 +969,28 @@
         attributeSources.set(element, sources);
       }
       const current = element.getAttribute(name) || '';
-      const source = sources.has(name) ? sources.get(name) : current;
-      sources.set(name, source);
+      const previous = sources.get(name);
+      const source = previous && previous.translated === current ? previous.source : current;
       const translated = translate(source);
+      sources.set(name, { source, translated });
       if (current !== translated) element.setAttribute(name, translated);
     }
   }
 
+  const chatTimeFormatters = {
+    en: new Intl.DateTimeFormat('en-US', { dateStyle: 'short', timeStyle: 'short' }),
+    'zh-CN': new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' })
+  };
+
   function applyLanguage() {
     language = readLanguage();
     document.documentElement.lang = language;
+    document.querySelectorAll('time[data-chat-timestamp]').forEach(time => {
+      if (time.lang === language) return;
+      const date = new Date(time.dateTime);
+      if (!Number.isNaN(date.getTime())) time.textContent = chatTimeFormatters[language].format(date);
+      time.lang = language;
+    });
     const inputLocale = language === 'en' ? 'en-US' : 'zh-CN';
     document.querySelectorAll('input[type="date"],input[type="datetime-local"],input[type="time"]').forEach(input => {
       if (input.lang !== inputLocale) input.lang = inputLocale;
@@ -773,7 +1021,7 @@
     while ((node = walker.nextNode())) {
       const parent = node.parentElement;
       if (!parent || parent.closest('script,style')) continue;
-      if (parent.closest('[data-i18n-preserve]') || parent.closest('.activity-text strong')) continue;
+      if (parent.closest('[data-i18n-preserve]') || parent.closest('.activity-text strong, time[data-chat-timestamp]')) continue;
       if (parent.matches('.project-name,.project-id,.person-title')) continue;
       if (!(node.nodeValue || '').trim() && !textSources.has(node)) continue;
       translateTextNode(node);

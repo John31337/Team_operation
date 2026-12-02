@@ -78,8 +78,8 @@
         let last = readCursor();
         for (const message of result.messages) {
           if (message.id <= last) continue;
-          const popup = new Notification(message.groupName ? '群聊 · ' + message.groupName : '新消息 · ' + message.sender, {
-            body: (message.groupName ? message.sender + '：' : '') + (message.text || '发送了附件 ' + message.fileName).slice(0, 140),
+          const popup = new Notification(window.t?.(message.groupName ? '群聊 · ' : '新消息 · ') + (message.groupName || message.sender), {
+            body: (message.groupName ? message.sender + '：' : '') + (message.text?.startsWith('视频会议邀请\n/workspace.html?view=meeting&room=') ? window.t('视频会议邀请') : message.text || window.t('发送了附件 ') + message.fileName).slice(0, 140),
             icon: '/favicon.svg',
             tag: 'zoo-chat-' + account + '-' + message.id
           });

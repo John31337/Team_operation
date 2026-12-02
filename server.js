@@ -285,6 +285,9 @@ function deviceAccountPerson(state, userId) {
     || state.people.find(item => !item.accountId && String(item.employeeId || '').trim().toLowerCase() === accountId);
 }
 
+const administrativeDepartment = '管理部';
+const assignableDepartments = () => settings().departments.filter(department => department !== administrativeDepartment);
+
 function deviceMemberDepartment(state, userId) {
   const accountId = userId.toLowerCase();
   const person = state.people.find(item => String(item.accountId || '').trim().toLowerCase() === accountId)
@@ -348,6 +351,9 @@ function saveTeamLeaderEdits(req, res, current) {
     const removedIds = deleted[collection] = new Set(deletions[collection]);
     const existingIds = new Set(current.state[collection].map(item => item.id));
     const created = edits.filter(item => !existingIds.has(item?.id));
+    if (created.length && department === administrativeDepartment) {
+      return res.status(403).json({ error: '管理部不承接项目和设备。' });
+    }
     if (editsById.size !== edits.length ||
         [...editsById.keys()].some(id => typeof id !== 'string' || !id.trim() ||
           (existingIds.has(id) && !visibleIds.has(id)) || removedIds.has(id)) ||
@@ -504,9 +510,9 @@ app.patch('/api/workspace/devices/:id', requireUser, (req, res) => {
     return saveTeamLeaderEdits(req, res, current);
   }
   const owner = item => String(item.createdByDepartment || item.ownerDepartment || '').trim();
-  if (owner(next) !== owner(device) && (req.user.role === 'admin'
-    ? !settings().departments.includes(owner(next))
-    : Boolean(owner(device)) || owner(next) !== deviceMemberDepartment(current.state, req.user.id))) {
+  if (owner(next) !== owner(device) && (owner(next) === administrativeDepartment || (req.user.role === 'admin'
+    ? !assignableDepartments().includes(owner(next))
+    : Boolean(owner(device)) || owner(next) !== deviceMemberDepartment(current.state, req.user.id)))) {
     return res.status(403).json({ error: '无权更改设备所属团队。' });
   }
   const devices = current.state.devices.map(item => item.id === id ? next : item);
@@ -549,7 +555,7 @@ app.put('/api/workspace', requireUser, (req, res) => {
   const deletionError = workspaceDeletionError(current.state, deletedProjects, deletedDevices);
   if (deletionError) return res.status(409).json({ error: deletionError });
   const memberDepartment = deviceMemberDepartment(current.state, req.user.id);
-  const departments = isAdmin ? settings().departments : [];
+  const departments = isAdmin ? assignableDepartments() : [];
   for (const device of input.devices) {
     if (!device || typeof device.id !== 'string' || !device.id.trim()) {
       return res.status(400).json({ error: '设备标识无效。' });
@@ -557,8 +563,11 @@ app.put('/api/workspace', requireUser, (req, res) => {
     const previous = existingDevices.get(device.id);
     const department = String(device.createdByDepartment || device.ownerDepartment || '').trim();
     device.createdByAccountId = previous ? previous.createdByAccountId : req.user.id;
+    const previousDepartment = String(previous?.createdByDepartment || previous?.ownerDepartment || '').trim();
+    if (department === administrativeDepartment && previousDepartment !== department) {
+      return res.status(400).json({ error: '管理部不承接设备，请选择其他团队。' });
+    }
     if (previous) {
-      const previousDepartment = String(previous.createdByDepartment || previous.ownerDepartment || '').trim();
       if (department !== previousDepartment) {
         if (isAdmin && !departments.includes(department)) {
           return res.status(400).json({ error: '请选择所属团队' });
@@ -589,7 +598,7 @@ app.post('/api/workspace/device-import', requireUser, requireAdminOnly, (req, re
   }
   const { state, revision } = workspace();
   if (!state.projects.some(item => item.id === project)) return res.status(400).json({ error: '目标项目不存在。' });
-  if (!settings().departments.includes(team)) return res.status(400).json({ error: '所选团队不存在。' });
+  if (!assignableDepartments().includes(team)) return res.status(400).json({ error: '请选择有效的业务团队。' });
 
   const numbers = new Set(state.devices.filter(device => device.project === project)
     .map(device => String(device.deviceNumber || '').trim().toLowerCase()));
@@ -861,7 +870,7 @@ const server = tlsCert
   ? createHttpsServer({ cert: readFileSync(tlsCert), key: readFileSync(tlsKey) }, app).listen(port, '0.0.0.0', onListen)
   : app.listen(port, '0.0.0.0', onListen);
 server.requestTimeout = 60 * 60_000;
-const meetingSockets = createMeetingSignaling(currentUser);
+const meetingSockets = createMeetingSignaling(currentUser, chatAccounts);
 const voiceSockets = createVoiceSignaling(currentUser);
 
 const deviceEditLocks = new Map();

@@ -41,8 +41,11 @@ Video meetings
     set "ZOO_TLS_KEY=C:\certs\team-key.pem"
     npm start
   The certificate must be trusted by participants and cover the hostname or
-  LAN address used in the invitation. Open the HTTPS URL directly when using
-  these variables. The normal Windows launcher opens the HTTP localhost URL.
+  LAN address used in the invitation. The Windows launcher uses HTTPS when
+  both variables are set or when data\https\server-cert.pem and
+  data\https\server-key.pem are present. For a private CA, import only
+  data\https\team-local-ca.cer into Trusted Root Certification Authorities
+  on the host and each client. Keep the server key on the server.
 - The default ICE configuration is for direct connections, typically within
   one LAN. For networks that need relaying, deploy a TURN service and set
   ZOO_MEETING_ICE_SERVERS to a JSON array of WebRTC ICE server entries (urls,

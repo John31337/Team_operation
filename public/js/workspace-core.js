@@ -89,6 +89,8 @@ function workspaceLoginUrl() {
     for (const key of ['contact', 'group']) {
       if (page.has(key)) params.set(key, page.get(key));
     }
+  } else if (page.get('view') === 'meeting') {
+    params.set('meeting', page.get('room') || '1');
   }
   return '/login.html?' + params;
 }
@@ -138,22 +140,46 @@ function displayDate(value){if(!value||value==='—')return '—';const date=new
 function displayDateTime(value){if(!value||value==='—')return '—';const date=new Date(value);if(Number.isNaN(date.getTime()))return value;return date.toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}
 function projectDeadline(projectId){const values=db.devices.filter(device=>device.project===projectId&&device.returnedAt).map(device=>device.returnedAt).filter(value=>!Number.isNaN(new Date(value).getTime()));return values.length?values.reduce((latest,value)=>new Date(value)>new Date(latest)?value:latest):''}
 function isAdminAccountPerson(personId){return db.people.some(person=>person.id===personId&&String(person.accountRole||'').toLowerCase()==='admin')}
-function workforcePeople(){return db.people.filter(person=>String(person.accountRole||'').toLowerCase()!=='admin')}
-function syncProfileAvatar(){const avatar=document.querySelector('.profile .avatar'),heroAvatar=document.getElementById('overviewHeroAvatar'),account=String(currentUserId||document.querySelector('.profile strong')?.textContent||'').trim().toLowerCase(),person=db.people.find(item=>String(item.accountId||'').trim().toLowerCase()===account)||db.people.find(item=>[item.employeeId,item.name,item.id].some(value=>String(value||'').trim().toLowerCase()===account)),key=person?.avatarKey||'',src=key?(key.startsWith('data:')?key:`/api/avatar?key=${encodeURIComponent(key)}`):'';if(avatar)avatar.innerHTML=src?`<img src="${safe(src)}" alt="" />`:safe(initials(account||'A'));if(heroAvatar)heroAvatar.innerHTML=src?`<img src="${safe(src)}" alt="${safe(person?.name||account||'User')}" />`:`<span>${safe(initials(account||'A'))}</span>`}
+const administrativeDepartment='管理部';
+function isAdministrativeDepartment(department){return String(department||'').trim()===administrativeDepartment}
+window.isAdministrativeDepartment=isAdministrativeDepartment;
+function workforcePeople(){return db.people.filter(person=>String(person.accountRole||'').toLowerCase()!=='admin'&&!isAdministrativeDepartment(person.department))}
+function syncProfileAvatar(){
+  const avatar=document.querySelector('.profile .avatar');
+  const heroAvatar=document.getElementById('overviewHeroAvatar');
+  const account=String(currentUserId||document.querySelector('.profile strong')?.textContent||'').trim().toLowerCase();
+  const person=db.people.find(item=>String(item.accountId||'').trim().toLowerCase()===account)
+    ||db.people.find(item=>[item.employeeId,item.name,item.id].some(value=>String(value||'').trim().toLowerCase()===account));
+  const key=person?.avatarKey||'';
+  const src=key?(key.startsWith('data:')?key:`/api/avatar?key=${encodeURIComponent(key)}`):'';
+  if(avatar)avatar.innerHTML=src?`<img src="${safe(src)}" alt="" />`:safe(initials(account||'A'));
+  if(heroAvatar)heroAvatar.innerHTML=src?`<img src="${safe(src)}" alt="${safe(person?.name||account||'User')}" />`:`<span>${safe(initials(account||'A'))}</span>`;
+
+  const favicon=document.querySelector('link[rel="icon"]');
+  const iconUrl=(currentUserId&&src)||'/favicon.svg?v=paws';
+  if(favicon&&favicon.getAttribute('href')!==iconUrl)favicon.setAttribute('href',iconUrl);
+}
 function render(){document.body.classList.toggle('team-read-only',userRole==='head');document.querySelectorAll('[data-action="new-project"]').forEach(button=>button.classList.toggle('hidden',!canCreateWorkspaceProject()));syncProfileAvatar();renderOverview();renderProjects();renderDevices();renderStatistics();document.querySelectorAll('button[data-action],button[data-edit-project],button[data-delete-project],button[data-edit-person],button[data-delete-person],button[data-edit-device],button[data-record-unit-update],button[data-delete-device],button[data-project-requirements-edit],button[data-project-info-view]').forEach(button=>button.disabled=storageUnavailable||(button.hasAttribute('data-edit-device')&&button.dataset.editLocked==='true'))}
 function unitDesignerIds(device,unit){const ids=Array.isArray(unit.designers)?unit.designers:(Array.isArray(unit.designerIds)?unit.designerIds:(unit.designer?[unit.designer]:[]));if(ids.length)return [...new Set(ids.filter(Boolean))];if(device.assignmentMode==='device')return [...new Set((device.designers||[]).filter(Boolean))];return []}
 window.unitDesignerIds=unitDesignerIds;
 function canCreateWorkspaceProject(){return userRole==='head'||userRole==='admin'}
 function canDeleteWorkspaceRecords(){return userRole==='head'||userRole==='admin'}
 window.getWorkspaceAccess=()=>({role:userRole,accountId:currentUserId,canDeleteRecords:canDeleteWorkspaceRecords()});
-function deviceOwningDepartment(device){const explicit=String(device?.createdByDepartment||device?.ownerDepartment||'').trim();if(explicit)return explicit;const ids=[...(Array.isArray(device?.units)?device.units:[]).flatMap(unit=>unitDesignerIds(device,unit)),...(Array.isArray(device?.designers)?device.designers:[])];for(const id of ids){const department=String(db.people.find(person=>person.id===id)?.department||'').trim();if(department)return department}return ''}
+function deviceOwningDepartment(device){
+  const explicit=String(device?.createdByDepartment||device?.ownerDepartment||'').trim();
+  if(explicit)return explicit;
+  const ids=[...(Array.isArray(device?.units)?device.units:[]).flatMap(unit=>unitDesignerIds(device,unit)),...(Array.isArray(device?.designers)?device.designers:[])];
+  const departments=ids.map(id=>String(db.people.find(person=>person.id===id)?.department||'').trim()).filter(Boolean);
+  return departments.find(department=>!isAdministrativeDepartment(department))||departments[0]||'';
+}
 window.deviceOwningDepartment=deviceOwningDepartment;
 window.getWorkspaceDepartments=()=>workspaceSettings.departments||[];
+window.getAssignableDepartments=()=>window.getWorkspaceDepartments().filter(department=>!isAdministrativeDepartment(department));
 window.getDeviceDepartments=()=>[...new Set([
- ...window.getWorkspaceDepartments(),
+ ...window.getAssignableDepartments(),
  ...workforcePeople().map(person=>String(person.department||'').trim()),
  ...db.devices.map(deviceOwningDepartment)
-].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
+].filter(department=>department&&!isAdministrativeDepartment(department)))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
 function unitWorkload(personId){const allEntries=db.devices.flatMap(device=>(device.units||[]).filter(unit=>unitDesignerIds(device,unit).includes(personId)).map(unit=>({unit,device}))),entries=allEntries.filter(entry=>!entry.device.returnedAt&&entry.unit.submitted!==true);const sheets=entries.reduce((sum,entry)=>sum+Number(entry.unit.sheets||0)/Math.max(1,unitDesignerIds(entry.device,entry.unit).length),0);return {units:entries.length,sheets:Number(sheets.toFixed(2)),devices:new Set(entries.map(entry=>entry.device.id)).size,projects:new Set(entries.map(entry=>entry.device.project)).size}}
 function projectDesignerCount(projectId){return new Set(db.devices.filter(device=>device.project===projectId).flatMap(device=>(device.units||[]).flatMap(unit=>unitDesignerIds(device,unit)))).size}
 function deviceSheetTotal(device){const units=Array.isArray(device.units)?device.units:[];return units.length?units.reduce((sum,unit)=>sum+Number(unit.sheets||0),0):Number(device.sheets)||0}
@@ -221,7 +247,6 @@ function renderOverview(){
  const selfPersonId=selfPerson?.id||'';
  const teamDepartment=String(selfPerson?.department||'').trim();
  const isManager=userRole==='admin';
- const administrativeDepartment='管理部';
  const hideWorkload=!isManager&&teamDepartment===administrativeDepartment;
  document.querySelectorAll('[data-overview-workload]').forEach(panel=>panel.classList.toggle('hidden',hideWorkload));
  const greetingName=document.getElementById('overviewGreetingName'),profileName=document.querySelector('.profile strong');
@@ -231,10 +256,10 @@ function renderOverview(){
  if(overviewColumns)overviewColumns.innerHTML=(isManager?[18,22,14,14,32]:[15,18,12,12,20,23]).map(width=>`<col style="width:${width}%" />`).join('');
  const personalSheetsHeader=document.getElementById('overviewPersonalSheetsHeader');
  if(personalSheetsHeader)personalSheetsHeader.classList.toggle('hidden',isManager);
- const overviewPeople=workforcePeople().filter(person=>String(person.department||'').trim()!==administrativeDepartment);
+ const overviewPeople=workforcePeople();
  const departmentPeople=overviewPeople.filter(person=>String(person.department||'').trim());
  const peopleById=new Map(departmentPeople.map(person=>[person.id,person]));
- const departmentNames=window.getDeviceDepartments().filter(department=>department!==administrativeDepartment);
+ const departmentNames=window.getDeviceDepartments();
  const unfinishedDeviceMetrics=device=>{
   const metrics=new Map(departmentNames.map(department=>[department,{units:0,sheets:0,personalSheets:0}]));
   const department=deviceOwningDepartment(device),totals=metrics.get(department);if(device.returnedAt||!totals)return metrics;
@@ -375,11 +400,13 @@ function statisticsDepartmentSelection(){
 }
 function statisticsDeviceRecords(){
  const department=statisticsDepartmentSelection();
- if(department!=='all'&&!department)return [];
+ if((department!=='all'&&!department)||isAdministrativeDepartment(department))return [];
+ const workforceIds=new Set(workforcePeople().map(person=>person.id));
  return db.devices.map(device=>{
-  if(department!=='all'&&deviceOwningDepartment(device)!==department)return null;
+  const owner=deviceOwningDepartment(device);
+  if(isAdministrativeDepartment(owner)||(department!=='all'&&owner!==department))return null;
   const submittedUnits=(Array.isArray(device.units)?device.units:[]).filter(unit=>device.returnedAt||unit.submitted===true);
-  const units=submittedUnits.map(unit=>{const designers=unitDesignerIds(device,unit).filter(id=>!isAdminAccountPerson(id));return {unit,designers,sheets:Number(unit.sheets||0),sheetPerDesigner:Number(unit.sheets||0)/Math.max(1,designers.length)}});
+  const units=submittedUnits.map(unit=>{const designers=unitDesignerIds(device,unit).filter(id=>workforceIds.has(id));return {unit,designers,sheets:Number(unit.sheets||0),sheetPerDesigner:Number(unit.sheets||0)/Math.max(1,designers.length)}});
   return submittedUnits.length?{device,units,unitCount:submittedUnits.length,sheets:units.reduce((sum,item)=>sum+item.sheets,0)}:null;
  }).filter(Boolean);
 }
@@ -458,7 +485,7 @@ function renderProjects(){
  if(progressSelect?.value==='ongoing')rows=rows.filter(p=>projectSheets(p.id).unfinished>0);
  document.getElementById('projectRows').innerHTML=window.paginateList('projects',rows,p=>projectRow(p,true),`<tr><td colspan="7" class="empty">No matching projects.</td></tr>`)
 }
-function go(v){view=v;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));document.querySelectorAll('[id^="view-"]').forEach(s=>s.classList.toggle('hidden',s.id!==`view-${v}`));document.getElementById('crumb').textContent=({overview:'概览',projects:'项目',devices:'设备',admin:'管理',statistics:'统计',chat:'聊天'})[v]||'工作区';document.getElementById('sidebar').classList.remove('open');if(v!=='chat')render()}
+function go(v){view=v;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));document.querySelectorAll('[id^="view-"]').forEach(s=>s.classList.toggle('hidden',s.id!==`view-${v}`));document.getElementById('crumb').textContent=({overview:'概览',projects:'项目',devices:'设备',admin:'管理',statistics:'统计',chat:'聊天',meeting:'视频会议'})[v]||'工作区';document.getElementById('sidebar').classList.remove('open');if(v!=='chat'&&v!=='meeting')render()}
 function toast(msg){const root=document.getElementById('toastRoot');root.innerHTML=`<div class="toast">${safe(window.t?window.t(msg):msg)}</div>`;setTimeout(()=>root.innerHTML='',2600)}
 function openModal(title,body,submitText,submit,options={}){const root=document.getElementById('modalRoot'),fullscreenToggle=options.fullscreenToggle===true;root.innerHTML=`<div class="modal-backdrop" id="backdrop"><div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h2>${title}</h2><div class="modal-head-actions">${fullscreenToggle?`<button type="button" class="btn btn-secondary btn-small" id="toggleModalFullscreen">${window.t('Full screen')}</button>`:''}<button class="modal-close" id="closeModal" aria-label="Close"></button></div></div><form id="modalForm"><div class="modal-body">${body}</div><div class="modal-actions"><button type="button" class="btn btn-secondary" id="cancelModal">Cancel</button><button class="btn btn-primary">${submitText}</button></div></form></div></div>`;const modal=root.querySelector('.modal'),backdrop=root.querySelector('.modal-backdrop'),fullscreenButton=document.getElementById('toggleModalFullscreen'),setFullscreen=full=>{modal.classList.toggle('is-fullscreen',full);backdrop.classList.toggle('is-fullscreen',full);if(fullscreenButton)fullscreenButton.textContent=window.t(full?'Exit full screen':'Full screen')};const close=()=>{if(backdrop.parentElement!==root)return;options.onClose?.();root.innerHTML=''};if(options.startFullscreen===true)setFullscreen(true);document.getElementById('closeModal').onclick=close;document.getElementById('cancelModal').onclick=close;if(fullscreenToggle)fullscreenButton.addEventListener('click',()=>setFullscreen(!modal.classList.contains('is-fullscreen')));document.getElementById('backdrop').addEventListener('click',e=>{if(e.target.id==='backdrop')close()});document.getElementById('modalForm').onsubmit=async e=>{e.preventDefault();const button=e.currentTarget.querySelector('.btn-primary');button.disabled=true;try{const result=await submit(new FormData(e.currentTarget));if(result===false){button.disabled=button.inert;return}close()}catch(error){button.disabled=button.inert;if(backdrop.parentElement===root)toast(error?.message||'Could not save changes')}}}
 function selectPeople(selected=''){return workforcePeople().map(p=>`<option data-i18n-preserve value="${p.id}" ${p.id===selected?'selected':''}>${safe(p.employeeId||p.name)}</option>`).join('')}

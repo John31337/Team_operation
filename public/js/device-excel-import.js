@@ -92,7 +92,7 @@
     if (role !== 'admin') return;
     if (!window.isWorkspaceShared()) return window.showToast('请连接工作区数据库后再导入。');
     const { projects } = window.getWorkspaceState();
-    const teams = window.getWorkspaceDepartments();
+    const teams = window.getAssignableDepartments();
     if (!projects.length) return window.showToast('请先创建目标项目。');
     if (!teams.length) return window.showToast('当前账号没有可选的团队。');
     const safe = window.safeText;

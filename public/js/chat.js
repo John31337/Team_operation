@@ -7,7 +7,8 @@
   const newGroup = element('newGroup');
   const addMembers = element('addMembers');
   const dissolveGroup = element('dissolveGroup');
-  const startVoiceCall = element('startVoiceCall');
+  const clearHistory = element('clearChatHistory');
+  const chatCallButtons = document.querySelectorAll('.chat-call-icon');
   const groupDialog = element('groupDialog');
   const groupForm = element('groupForm');
   const groupName = element('groupName');
@@ -42,7 +43,6 @@
   const connection = element('connection');
   const dialog = element('imageDialog');
   const fullImage = element('fullImage');
-  const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
   const uploadLimit = 2 * 1024 ** 3;
   const folderEntryLimit = 10_000;
   let contacts = [];
@@ -473,23 +473,23 @@
     status.setAttribute('role', 'status');
     controls.append(name, button, status);
 
-    button.onclick = async () => {
-      if (typeof window.showSaveFilePicker !== 'function') {
-        const download = document.createElement('a');
-        download.href = url;
-        download.download = filename;
-        download.click();
-        status.textContent = '由浏览器处理下载。要选择位置，请在浏览器下载设置中开启「每次下载前询问保存位置」。';
-        return;
-      }
+    function browserDownload(href) {
+      const download = document.createElement('a');
+      download.href = href;
+      download.download = filename;
+      download.click();
+    }
 
+    button.onclick = async () => {
       button.disabled = true;
       status.textContent = '';
       const transfer = new AbortController();
       let handle;
       try {
-        handle = await window.showSaveFilePicker({ suggestedName: filename });
-        status.textContent = '正在保存…';
+        if (typeof window.showSaveFilePicker === 'function') {
+          handle = await window.showSaveFilePicker({ suggestedName: filename });
+        }
+        status.textContent = '正在下载…';
         const response = await fetch(url, { cache: 'no-store', signal: transfer.signal });
         if (response.status === 401) {
           location.replace(workspaceLoginUrl());
@@ -500,9 +500,51 @@
           status.textContent = data.error || '下载失败，请重试。';
           return;
         }
-        const writable = await handle.createWritable();
-        await response.body.pipeTo(writable);
-        status.textContent = '已保存';
+        const length = Number(response.headers.get('Content-Length') ?? NaN);
+        const encoding = response.headers.get('Content-Encoding');
+        const total = Number.isSafeInteger(length) && length >= 0 && (!encoding || encoding === 'identity') ? length : null;
+        // Keep large or unsized downloads out of memory when file streaming is unavailable.
+        if (!handle && (total === null || total > 64 * 1024 ** 2)) {
+          transfer.abort();
+          browserDownload(url);
+          status.textContent = '请在浏览器的下载列表查看进度。';
+          return;
+        }
+
+        let received = 0;
+        let updatedAt = -Infinity;
+        function report() {
+          status.textContent = total === null
+            ? `已下载 ${(received / 1024 ** 2).toFixed(1)} MB…`
+            : `正在下载 ${total ? Math.min(99, Math.floor(received / total * 100)) : 0}%`;
+        }
+        report();
+        const stream = response.body.pipeThrough(new TransformStream({
+          transform(chunk, controller) {
+            received += chunk.byteLength;
+            const now = performance.now();
+            if (now - updatedAt >= 200) {
+              report();
+              updatedAt = now;
+            }
+            controller.enqueue(chunk);
+          }
+        }));
+
+        if (handle) {
+          const writable = await handle.createWritable();
+          await stream.pipeTo(writable, { signal: transfer.signal });
+          status.textContent = '已保存 · 100%';
+        } else {
+          const blob = await new Response(stream).blob();
+          const href = URL.createObjectURL(blob);
+          try {
+            browserDownload(href);
+            status.textContent = '已下载 · 100%';
+          } finally {
+            setTimeout(() => URL.revokeObjectURL(href), 60_000);
+          }
+        }
       } catch (error) {
         if (handle || error.name !== 'AbortError') status.textContent = '保存失败，请重试。';
       } finally {
@@ -518,9 +560,11 @@
     quote.className = 'chat-quote';
     const author = document.createElement('strong');
     const profile = message.sender === self ? myProfile : contacts.find(contact => contact.id === message.sender);
+    author.setAttribute('data-i18n-preserve', '');
     author.textContent = profile?.name || message.sender;
     const content = document.createElement('span');
     content.dataset.quoteId = message.id;
+    if (!message.recalled && !active.recalled.has(message.id)) content.setAttribute('data-i18n-preserve', '');
     content.textContent = message.recalled || active.recalled.has(message.id)
       ? '原消息已撤回'
       : [message.text?.slice(0, 160), message.fileName].filter(Boolean).join(' · ');
@@ -621,6 +665,7 @@
       const row = log.querySelector('[data-message-id="' + id + '"]');
       if (row) renderRecall(row.querySelector('.message'), row.classList.contains('mine'));
       for (const content of log.querySelectorAll('[data-quote-id="' + id + '"]')) {
+        content.removeAttribute('data-i18n-preserve');
         content.textContent = '原消息已撤回';
       }
       if (dialog.open && fullImage.src === location.origin + '/api/chat/attachments/' + id + '?preview=1') {
@@ -659,7 +704,13 @@
     });
     row.append(bubble);
     const info = document.createElement('small');
-    info.textContent = (mine ? '我' : author) + ' · ' + timeFormat.format(new Date(message.createdAt));
+    const authorLabel = document.createElement('span');
+    if (!mine) authorLabel.setAttribute('data-i18n-preserve', '');
+    authorLabel.textContent = mine ? '我' : author;
+    const time = document.createElement('time');
+    time.dateTime = message.createdAt;
+    time.dataset.chatTimestamp = '';
+    info.append(authorLabel, ' · ', time);
     bubble.append(info);
     if (message.recalled || active.recalled.has(message.id)) {
       renderRecall(bubble, mine);
@@ -668,7 +719,16 @@
     if (message.quote) bubble.append(renderQuote(message.quote));
     if (message.text) {
       const body = document.createElement('p');
-      body.textContent = message.text;
+      const meetingInvite = /^视频会议邀请\n(\/workspace\.html\?view=meeting&room=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.exec(message.text);
+      if (meetingInvite) {
+        const link = document.createElement('a');
+        link.href = meetingInvite[1];
+        link.textContent = '加入视频会议';
+        body.append('视频会议邀请 ', link);
+      } else {
+        body.setAttribute('data-i18n-preserve', '');
+        body.textContent = message.text;
+      }
       bubble.append(body);
     }
     if (message.fileName) {
@@ -688,8 +748,22 @@
     return row;
   }
 
+  function applyHistoryClear(conversation, cutoff) {
+    if (!cutoff || cutoff <= (conversation.clearedThrough || 0)) return false;
+    conversation.clearedThrough = cutoff;
+    conversation.historyVersion = (conversation.historyVersion || 0) + 1;
+    conversation.first = conversation.last = conversation.read = 0;
+    conversation.hasOlder = false;
+    conversation.recalled.clear();
+    closeMessageMenu();
+    if (pendingQuote?.id <= cutoff) setQuote(undefined);
+    if (dialog.open) dialog.close();
+    log.replaceChildren();
+    return true;
+  }
+
   async function loadMessages(conversation) {
-    if (conversation.loading) return;
+    if (conversation.loading || conversation.clearing) return;
     conversation.loading = true;
     const latest = conversation.refreshLatest || !conversation.last;
     conversation.refreshLatest = false;
@@ -698,11 +772,17 @@
       conversation.latestLoading = true;
     }
     try {
+      const version = conversation.historyVersion;
       const after = latest ? 0 : conversation.last;
       const first = Math.min(conversation.first, pendingQuote?.id ?? conversation.first);
       const result = await api(conversation.path + (after ? '?after=' + after + '&first=' + first : ''));
-      if (active !== conversation) return;
-      if (latest) {
+      if (active !== conversation || conversation.clearing || conversation.historyVersion !== version) return;
+      const cleared = applyHistoryClear(conversation, result.clearedThrough);
+      if (cleared && after > result.clearedThrough) {
+        conversation.refreshLatest = true;
+        return;
+      }
+      if (latest || cleared) {
         closeMessageMenu();
         log.replaceChildren();
         conversation.first = conversation.last = 0;
@@ -741,10 +821,15 @@
   function updateGroupControls(group) {
     addMembers.hidden = !group || group.owner !== self;
     dissolveGroup.hidden = !group?.canDissolve;
+    clearHistory.hidden = !active?.contact && !group?.canClear;
+    clearHistory.disabled = Boolean(active?.clearing);
     const contact = active?.contact;
-    startVoiceCall.hidden = !contact;
-    startVoiceCall.dataset.contact = contact || '';
-    startVoiceCall.dataset.name = contacts.find(item => item.id === contact)?.name || contact || '';
+    const contactName = contacts.find(item => item.id === contact)?.name || contact || '';
+    for (const button of chatCallButtons) {
+      button.hidden = !contact;
+      button.dataset.contact = contact || '';
+      button.dataset.name = contactName;
+    }
   }
 
   function closeConversation() {
@@ -761,10 +846,34 @@
     renderDirectory();
   }
 
+  clearHistory.onclick = async () => {
+    const conversation = active;
+    if (!conversation || clearHistory.hidden || conversation.clearing) return;
+    const scope = conversation.group ? '群内所有成员' : '你自己';
+    if (!confirm(window.t(`清理后，${scope}将看不到当前会话的已有消息。确定清理？`))) return;
+    conversation.clearing = true;
+    clearHistory.disabled = true;
+    try {
+      const result = await api(conversation.path + '/clear', { method: 'POST' });
+      if (active === conversation) {
+        applyHistoryClear(conversation, result.clearedThrough);
+        conversation.refreshLatest = true;
+        messageActionStatus.textContent = '聊天记录已清理。';
+      }
+      document.dispatchEvent(new Event('zoo-chat-read'));
+    } catch (error) {
+      if (active === conversation) messageActionStatus.textContent = error.message;
+    } finally {
+      conversation.clearing = false;
+      if (active === conversation) clearHistory.disabled = false;
+      void poll();
+    }
+  };
+
   dissolveGroup.onclick = async () => {
     const conversation = active;
     const group = groups.find(item => item.id === conversation?.group);
-    if (!group?.canDissolve || !confirm('确定解散「' + group.name + '」？群成员将无法继续查看群消息和附件。')) return;
+    if (!group?.canDissolve || !confirm(window.t('确定解散「' + group.name + '」？群成员将无法继续查看群消息和附件。'))) return;
     dissolveGroup.disabled = true;
     try {
       await api('groups/' + group.id, { method: 'DELETE' });
@@ -788,6 +897,15 @@
     });
   }
 
+  function renderConversationTitle(contact, group) {
+    const name = document.createElement('span');
+    name.setAttribute('data-i18n-preserve', '');
+    name.textContent = group?.name || contacts.find(item => item.id === contact)?.name || contact;
+    title.replaceChildren(name);
+    title.dataset.memberCount = group ? String(group.members) : '';
+    if (group) title.append('（' + group.members + ' 人）');
+  }
+
   function openConversation(contact, group) {
     const key = group ? 'group:' + group.id : 'contact:' + contact;
     if (active?.key === key) return focusLatest(active);
@@ -799,7 +917,7 @@
     active = conversation;
     writeTabLocation();
     updateGroupControls(group);
-    title.textContent = group ? group.name + '（' + group.members + ' 人）' : contacts.find(item => item.id === contact)?.name || contact;
+    renderConversationTitle(contact, group);
     log.replaceChildren();
     compose.reset();
     setAttachment(undefined);
@@ -815,7 +933,7 @@
 
   async function loadOlder() {
     const conversation = active;
-    if (!conversation?.hasOlder || conversation.olderLoading || conversation.refreshLatest ||
+    if (!conversation?.hasOlder || conversation.clearing || conversation.olderLoading || conversation.refreshLatest ||
         conversation.latestLoading || !isOpen() || log.scrollTop > 28) return;
     const before = conversation.first;
     const version = conversation.historyVersion;
@@ -823,7 +941,11 @@
     historyStatus.hidden = false;
     try {
       const result = await api(conversation.path + '?before=' + before);
-      if (active !== conversation || conversation.historyVersion !== version || conversation.refreshLatest) return;
+      if (active !== conversation || conversation.clearing || conversation.historyVersion !== version || conversation.refreshLatest) return;
+      if (applyHistoryClear(conversation, result.clearedThrough)) {
+        focusLatest(conversation);
+        return;
+      }
       const height = log.scrollHeight;
       const previousTop = log.scrollTop;
       log.prepend(...result.messages.map(messageRow));
@@ -912,7 +1034,7 @@
       }
       const group = active?.group && groups.find(item => item.id === active.group);
       if (active && (group || contacts.some(contact => contact.id === active.contact && canMessage(contact)))) {
-        if (group) title.textContent = group.name + '（' + group.members + ' 人）';
+        if (group && title.dataset.memberCount !== String(group.members)) renderConversationTitle(null, group);
         updateGroupControls(group);
         await loadMessages(active);
       } else if (active) {

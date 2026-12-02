@@ -39,5 +39,3 @@ window.renderDevices=()=>{};window.getWorkspaceState=()=>db;window.setWorkspaceS
     apply();
   });
 })();
-
-document.getElementById('meetingNav')?.addEventListener('click', () => window.open('/meeting.html', '_blank', 'noopener'));

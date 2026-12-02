@@ -109,7 +109,16 @@ html[data-theme="white"] #view-chat {
 #view-chat #sendStatus { margin: 0; }
 #view-chat dialog { max-width: 90vw; color: inherit; background: var(--paper); border: 1px solid var(--chat-control-border); border-radius: 12px; }
 #view-chat dialog::backdrop { background: #000b; }
-#view-chat dialog img { display: block; max-width: 85vw; max-height: 75vh; margin: 10px auto 0; }
+#view-chat #imageDialog form { display: flex; justify-content: flex-end; margin: 0 0 4px; }
+#view-chat #imageDialog button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+#view-chat #imageDialog button svg { width: 20px; height: 20px; }
+#view-chat #fullImage { display: block; max-width: 85vw; max-height: 75vh; margin: 0 auto; }
 @media (max-width: 720px) {
   .app:has(#view-chat:not(.hidden)) { height: 100dvh; grid-template-columns: minmax(0, 1fr); }
   .app:has(#view-chat:not(.hidden)) > .sidebar,
@@ -284,3 +293,74 @@ html[data-theme="white"] #enableChatNotifications[aria-pressed="true"] {
 .voice-call-actions { display: flex; justify-content: center; gap: 10px; }
 #voiceCallDialog [hidden] { display: none !important; }
 #voiceCallDialog .voice-call-end { background: #b73042; color: #fff; }
+
+#view-chat .chat-call-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+#view-chat .chat-call-icon[hidden] { display: none; }
+.chat-call-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#voiceCallDialog:has(:is(video, img):not([hidden])) { width: min(760px, calc(100vw - 32px)); }
+.chat-call-videos:has(:is(video, img):not([hidden])) {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.chat-call-videos :is(video, img) {
+  display: block;
+  width: 100%;
+  max-height: 55vh;
+  object-fit: contain;
+  background: #10151c;
+  border-radius: 8px;
+}
+#chatCallLocalVideo { width: min(180px, 100%); justify-self: end; }
+.voice-call-actions { flex-wrap: wrap; }
+
+#toggleChatFullscreen { justify-self: end; }
+.chat-call-videos:fullscreen {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  margin: 0;
+  background: #10151c;
+}
+.chat-call-videos:fullscreen :is(video, img) {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+}
+.chat-call-videos:fullscreen #chatCallLocalVideo { justify-self: center; }
+.chat-call-videos:fullscreen:has(:is(#chatCallRemoteVideo, #chatCallRelayImage):not([hidden])) #chatCallLocalVideo {
+  display: none;
+}
+.chat-call-videos:fullscreen #toggleChatFullscreen {
+  position: absolute;
+  inset-inline-end: 16px;
+  inset-block-end: 16px;
+}
+
+#chatScreenQualityControl { display: inline-flex; align-items: center; gap: 6px; }
+#chatScreenQuality {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}

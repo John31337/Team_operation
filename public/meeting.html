@@ -4,28 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>视频会议 · ZOO TEAM!</title>
-  <link rel="icon" href="/favicon.svg">
-  <link rel="stylesheet" href="/css/meeting.css?v=4">
-  <script src="/js/meeting.js?v=4" defer></script>
-  <script src="/js/chat-presence.js?v=2" defer></script>
-  <script src="/js/chat-notifications.js?v=3" defer></script>
+  <script>
+    const destination = new URL('/workspace.html?view=meeting', location.href);
+    const room = new URLSearchParams(location.search).get('room');
+    if (room !== null) destination.searchParams.set('room', room);
+    location.replace(destination);
+  </script>
 </head>
 <body>
-  <main>
-    <header>
-      <div><a href="/workspace.html">← 返回工作区</a><h1>视频会议</h1></div>
-      <button id="invite" type="button" hidden>复制邀请链接</button>
-    </header>
-    <section aria-label="会议控制" class="controls">
-      <button id="join" type="button" disabled>创建会议</button>
-      <button id="microphone" type="button" hidden aria-pressed="false">开启麦克风</button>
-      <button id="camera" type="button" hidden aria-pressed="false">开启摄像头</button>
-      <button id="play" type="button" hidden>播放参会音视频</button>
-      <button id="leave" type="button" hidden>离开会议</button>
-    </section>
-    <label id="inviteFallback" hidden>邀请链接 <input id="inviteUrl" type="url" readonly></label>
-    <p id="status" role="status">正在检查登录状态…</p>
-    <section id="participants" aria-label="参会成员" class="participants"></section>
-  </main>
+  <a href="/workspace.html?view=meeting">打开视频会议</a>
 </body>
 </html>

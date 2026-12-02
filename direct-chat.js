@@ -381,6 +381,16 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
       PRIMARY KEY(group_id,user_id)
     );
     CREATE INDEX IF NOT EXISTS chat_members_user ON chat_members(user_id,group_id);
+    CREATE TABLE IF NOT EXISTS chat_group_clears (
+      group_id INTEGER PRIMARY KEY REFERENCES chat_groups(id) ON DELETE CASCADE,
+      through_id INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS chat_private_clears (
+      user_id TEXT NOT NULL COLLATE NOCASE,
+      contact_id TEXT NOT NULL COLLATE NOCASE,
+      through_id INTEGER NOT NULL,
+      PRIMARY KEY(user_id,contact_id)
+    );
     CREATE TABLE IF NOT EXISTS chat_messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       sender TEXT NOT NULL COLLATE NOCASE,
@@ -429,15 +439,26 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
     return sendAvatar(res, key);
   });
 
+  const privateClear = db.prepare('SELECT through_id FROM chat_private_clears WHERE user_id=? AND contact_id=?');
+  const groupClear = db.prepare('SELECT through_id FROM chat_group_clears WHERE group_id=?');
+  const incomingVisible = `m.id > COALESCE((SELECT through_id FROM chat_private_clears
+    WHERE user_id=m.recipient AND contact_id=m.sender),0)`;
+  const groupVisible = `m.id > COALESCE((SELECT through_id FROM chat_group_clears WHERE group_id=m.group_id),0)`;
+
+  function clearedThrough({ group, recipient }, userId) {
+    return (group ? groupClear.get(group) : privateClear.get(userId, recipient))?.through_id || 0;
+  }
+
   app.get('/api/chat/contacts', (req, res) => {
     const me = req.user.id;
     const online = new Set([...presenceConnections.values()].map(connection => connection.id.toLowerCase()));
     const people = getPeople();
     const unread = new Map(db.prepare(`
-      SELECT sender, COUNT(*) AS count FROM chat_messages WHERE recipient=? AND read_at IS NULL AND recalled=0 GROUP BY sender
+      SELECT m.sender, COUNT(*) AS count FROM chat_messages m
+      WHERE m.recipient=? AND m.read_at IS NULL AND m.recalled=0 AND ${incomingVisible} GROUP BY m.sender
     `).all(me).map(row => [row.sender.toLowerCase(), row.count]));
     const lastMessage = db.prepare(`SELECT id FROM chat_messages
-      WHERE sender=? AND recipient=? ORDER BY id DESC LIMIT 1`);
+      WHERE sender=? AND recipient=? AND id>? ORDER BY id DESC LIMIT 1`);
     const accounts = workspaceDb.prepare('SELECT id,status FROM users').all();
     const accountIds = new Set(accounts.map(account => account.id.toLowerCase()));
     const avatarKey = person => typeof person?.avatarKey === 'string' && person.avatarKey.startsWith('avatars/')
@@ -446,10 +467,11 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
     const profile = { name: String(self?.name || '').trim() || me, avatarKey: avatarKey(self) };
     const contacts = accounts.filter(account => account.id !== me).map(account => {
       const person = accountPerson(people, account.id);
+      const cutoff = privateClear.get(me, account.id)?.through_id || 0;
       const status = account.status !== 'active' ? 'disabled' : online.has(account.id.toLowerCase()) ? 'online' : 'offline';
       return {
         key: 'account:' + account.id, id: account.id, name: String(person?.name || '').trim() || account.id,
-        status, avatarKey: avatarKey(person), lastActivityId: Math.max(lastMessage.get(me, account.id)?.id || 0, lastMessage.get(account.id, me)?.id || 0),
+        status, avatarKey: avatarKey(person), lastActivityId: Math.max(lastMessage.get(me, account.id, cutoff)?.id || 0, lastMessage.get(account.id, me, cutoff)?.id || 0),
         unread: unread.get(account.id.toLowerCase()) || 0
       };
     });
@@ -485,6 +507,42 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
 
   const canDissolveGroup = user => user.role === 'admin' || user.role === 'head';
 
+  function canClearGroup(user, group) {
+    if (!canDissolveGroup(user)) return false;
+    if (group.owner.toLowerCase() === user.id.toLowerCase()) return true;
+    const people = getPeople();
+    const department = id => String(accountPerson(people, id)?.department || '').trim();
+    const team = department(user.id);
+    return Boolean(team && team === department(group.owner));
+  }
+
+  function clearConversation(req, res) {
+    const origin = req.get('origin');
+    if (origin && origin !== req.protocol + '://' + req.get('host')) return res.sendStatus(403);
+    if (req.chatGroup && !canClearGroup(req.user, req.chatGroup)) {
+      return res.status(403).json({ error: '只有本团队的管理员和队长可以清理群聊记录。' });
+    }
+    const { group, recipient } = req.conversation;
+    const me = req.user.id;
+    const { where, args } = conversationScope(req.conversation, me);
+    const cutoff = transaction(db, () => {
+      const existing = clearedThrough(req.conversation, me);
+      const latest = db.prepare(`SELECT COALESCE(MAX(id),0) AS id FROM chat_messages WHERE ${where}`).get(...args).id;
+      const through = Math.max(existing, latest);
+      if (through > existing) {
+        if (group) {
+          db.prepare(`INSERT INTO chat_group_clears VALUES (?,?)
+            ON CONFLICT(group_id) DO UPDATE SET through_id=excluded.through_id`).run(group, through);
+        } else {
+          db.prepare(`INSERT INTO chat_private_clears VALUES (?,?,?)
+            ON CONFLICT(user_id,contact_id) DO UPDATE SET through_id=excluded.through_id`).run(me, recipient, through);
+        }
+      }
+      return through;
+    });
+    res.json({ clearedThrough: cutoff });
+  }
+
   app.delete('/api/chat/groups/:group', findGroup, async (req, res) => {
     if (!canDissolveGroup(req.user)) return res.status(403).json({ error: '只有队长和管理员可以解散群聊。' });
     const group = req.chatGroup.id;
@@ -500,12 +558,12 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
   app.get('/api/chat/groups', (req, res) => {
     const groups = db.prepare(`SELECT g.id,g.name,g.owner,
       (SELECT COUNT(*) FROM chat_members member WHERE member.group_id=g.id) AS members,
-      (SELECT id FROM chat_messages m WHERE m.group_id=g.id ORDER BY id DESC LIMIT 1) AS lastActivityId,
+      (SELECT id FROM chat_messages m WHERE m.group_id=g.id AND ${groupVisible} ORDER BY id DESC LIMIT 1) AS lastActivityId,
       (SELECT COUNT(*) FROM chat_messages m WHERE m.group_id=g.id AND m.id>mine.last_read
-        AND m.sender<>mine.user_id AND m.recalled=0) AS unread
+        AND m.sender<>mine.user_id AND m.recalled=0 AND ${groupVisible}) AS unread
       FROM chat_members mine JOIN chat_groups g ON g.id=mine.group_id
       WHERE mine.user_id=? ORDER BY unread DESC,g.id DESC`).all(req.user.id);
-    res.json({ groups: groups.map(group => ({ ...group, canDissolve: canDissolveGroup(req.user) })) });
+    res.json({ groups: groups.map(group => ({ ...group, canDissolve: canDissolveGroup(req.user), canClear: canClearGroup(req.user, group) })) });
   });
 
   function selectedAccounts(values) {
@@ -527,7 +585,7 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
       for (const member of [me, ...members]) insert.run(id, member);
       return id;
     });
-    res.status(201).json({ id, name, owner: me, members: members.length + 1, unread: 0, canDissolve: canDissolveGroup(req.user) });
+    res.status(201).json({ id, name, owner: me, members: members.length + 1, unread: 0, canDissolve: canDissolveGroup(req.user), canClear: canDissolveGroup(req.user) });
   });
 
   app.get('/api/chat/groups/:group/members', findGroup, (req, res) => {
@@ -557,22 +615,27 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
       return res.status(400).json({ error: '消息分页参数无效。' });
     }
     const { where, args } = conversationScope(req.conversation, req.user.id);
+    const cutoff = clearedThrough(req.conversation, req.user.id);
     const order = after ? '> ? ORDER BY id ASC' : '< ? ORDER BY id DESC';
     const rows = db.prepare(`SELECT ${messageFields} FROM chat_messages WHERE ${where}
-      AND id ${order} LIMIT 51`).all(...args, after || before || Number.MAX_SAFE_INTEGER);
+      AND id>? AND id ${order} LIMIT 51`).all(...args, cutoff, after || before || Number.MAX_SAFE_INTEGER);
     const hasMore = rows.length > 50;
     if (hasMore) rows.pop();
     if (!after) rows.reverse();
+    const visibleFirst = Math.max(first, cutoff + 1);
     const recalled = first ? db.prepare(`
       SELECT id FROM chat_messages WHERE ${where} AND id BETWEEN ? AND ? AND recalled=1
       UNION
-      SELECT id FROM chat_messages WHERE recalled=1 AND id IN (
+      SELECT id FROM chat_messages WHERE recalled=1 AND id>? AND id IN (
         SELECT reply_to FROM chat_messages WHERE ${where} AND id BETWEEN ? AND ? AND reply_to IS NOT NULL
-      )`).all(...args, first, after, ...args, first, after).map(row => row.id) : [];
+      )`).all(...args, visibleFirst, after, cutoff, ...args, visibleFirst, after).map(row => row.id) : [];
     const expired = first ? db.prepare(`SELECT id FROM chat_messages
       WHERE ${where} AND id BETWEEN ? AND ? AND ${expiredAttachment}`)
-      .all(...args, first, after).map(row => row.id) : [];
-    res.json({ messages: rows.map(row => ({ ...row, quote: row.quote && JSON.parse(row.quote) })), hasMore, recalled, expired });
+      .all(...args, visibleFirst, after).map(row => row.id) : [];
+    res.json({ messages: rows.map(row => {
+      const quote = row.quote && JSON.parse(row.quote);
+      return { ...row, quote: quote?.id > cutoff ? quote : null };
+    }), hasMore, recalled, expired, clearedThrough: cutoff });
   }
 
   function quotedMessage(req) {
@@ -582,7 +645,7 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
     const id = Number(value);
     if (!Number.isSafeInteger(id) || id < 1) return undefined;
     const { where, args } = conversationScope(req.conversation, req.user.id);
-    return db.prepare(`SELECT id FROM chat_messages WHERE id=? AND ${where} AND recalled=0`).get(id, ...args)?.id;
+    return db.prepare(`SELECT id FROM chat_messages WHERE id=? AND id>? AND ${where} AND recalled=0`).get(id, clearedThrough(req.conversation, req.user.id), ...args)?.id;
   }
 
   async function recallMessage(req, res) {
@@ -594,7 +657,7 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
     const { where, args } = conversationScope(req.conversation, sender);
     const message = transaction(db, () => {
       const row = db.prepare(`SELECT file_key AS key, recalled FROM chat_messages
-        WHERE id=? AND sender=? AND ${where}`).get(id, sender, ...args);
+        WHERE id=? AND id>? AND sender=? AND ${where}`).get(id, clearedThrough(req.conversation, sender), sender, ...args);
       if (row && !row.recalled) {
         db.prepare(`UPDATE chat_messages SET recalled=1, body='', reply_to=NULL,
           file_name=NULL, file_type=NULL, file_key=NULL, file_size=NULL, local_path=NULL WHERE id=?`).run(id);
@@ -717,6 +780,7 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
   ]) {
     app.get(route, findConversation, conversationMessages);
     app.post(route, findConversation, attachment, sendMessage);
+    app.post(route + '/clear', findConversation, clearConversation);
     app.post(route + '/read', findConversation, markRead);
     app.post(route + '/server-file', findConversation, shareServerFile);
     app.post(route + '/:message/recall', findConversation, recallMessage);
@@ -725,11 +789,11 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
   app.get('/api/chat/unread', (req, res) => {
     const me = req.user.id;
     const privateCounts = db.prepare(`SELECT sender,COUNT(*) AS unread
-      FROM chat_messages WHERE recipient=? AND read_at IS NULL AND recalled=0 GROUP BY sender`).all(me);
+      FROM chat_messages m WHERE recipient=? AND read_at IS NULL AND recalled=0 AND ${incomingVisible} GROUP BY sender`).all(me);
     const privateUnread = privateCounts.reduce((total, row) => total + (account.get(row.sender) ? row.unread : 0), 0);
     const groupUnread = db.prepare(`SELECT COUNT(*) AS unread FROM chat_members mine
       JOIN chat_messages m ON m.group_id=mine.group_id AND m.id>mine.last_read
-      WHERE mine.user_id=? AND m.sender<>mine.user_id AND m.recalled=0`).get(me).unread;
+      WHERE mine.user_id=? AND m.sender<>mine.user_id AND m.recalled=0 AND ${groupVisible}`).get(me).unread;
     res.json({ unread: privateUnread + groupUnread });
   });
 
@@ -740,12 +804,12 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
     const initial = req.query.initial === '1';
     const messages = db.prepare(`
       SELECT m.id,m.sender,NULL AS groupId,NULL AS groupName,m.body AS text,m.file_name AS fileName
-      FROM chat_messages m WHERE m.recipient=? AND m.id>? AND m.recalled=0 AND (?=0 OR m.read_at IS NULL)
+      FROM chat_messages m WHERE m.recipient=? AND m.id>? AND m.recalled=0 AND ${incomingVisible} AND (?=0 OR m.read_at IS NULL)
       UNION ALL
       SELECT m.id,m.sender,m.group_id,g.name,m.body,m.file_name
       FROM chat_members mine JOIN chat_groups g ON g.id=mine.group_id
       JOIN chat_messages m ON m.group_id=mine.group_id
-      WHERE mine.user_id=? AND m.id>? AND m.sender<>? AND m.recalled=0 AND (?=0 OR m.id>mine.last_read)
+      WHERE mine.user_id=? AND m.id>? AND m.sender<>? AND m.recalled=0 AND ${groupVisible} AND (?=0 OR m.id>mine.last_read)
       ORDER BY id DESC LIMIT 20`).all(me, since, Number(initial), me, since, me, Number(initial));
     res.json({ me, messages: messages.reverse() });
   });
@@ -757,15 +821,18 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
     const attachmentAccess = db.prepare(`SELECT file_name AS name,file_type AS type,file_key AS key,local_path AS localPath
       FROM chat_messages m WHERE id=? AND (file_key IS NOT NULL OR local_path IS NOT NULL)
       AND NOT COALESCE(${expiredAttachment}, 0) AND (
-        (group_id IS NULL AND (sender=? OR recipient=?)) OR group_id IN (
-          SELECT group_id FROM chat_members WHERE user_id=?
-        ))`);
-    const file = attachmentAccess.get(id, me, me, me);
+        (group_id IS NULL AND (sender=? OR recipient=?) AND m.id > COALESCE((
+          SELECT through_id FROM chat_private_clears WHERE user_id=?
+          AND contact_id=CASE WHEN m.sender=? THEN m.recipient ELSE m.sender END
+        ),0)) OR (group_id IN (SELECT group_id FROM chat_members WHERE user_id=?) AND ${groupVisible})
+      )`);
+    const accessArgs = [id, me, me, me, me, me];
+    const file = attachmentAccess.get(...accessArgs);
     if (!file) return res.sendStatus(404);
     let absolute;
     if (file.localPath) {
       const source = await resolveServerShare(file.localPath, dataDir);
-      if (!attachmentAccess.get(id, me, me, me)) return res.sendStatus(404);
+      if (!attachmentAccess.get(...accessArgs)) return res.sendStatus(404);
       if (!source || !samePath(source.path, file.localPath) ||
           source.info.isDirectory() !== (file.type === 'application/zip')) {
         return res.status(404).json({ error: '服务器上的文件或文件夹已移动或无法读取。' });
@@ -783,7 +850,40 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
     res.sendFile(absolute, { cacheControl: false });
   });
 
+  const activeInviteAccounts = workspaceDb.prepare("SELECT id FROM users WHERE status='active' ORDER BY id");
+
+  function meetingInviteAccounts(sender) {
+    const people = getPeople();
+    return activeInviteAccounts.all().filter(({ id }) => id.toLowerCase() !== sender.toLowerCase()).map(({ id }) => {
+      const person = accountPerson(people, id);
+      return { id, name: String(person?.name || '').trim() || id, department: String(person?.department || '').trim() };
+    });
+  }
+
   return {
+    meetingInviteOptions(sender) {
+      const accounts = meetingInviteAccounts(sender);
+      const departments = [...new Set(accounts.map(entry => entry.department).filter(Boolean))].sort();
+      return { users: accounts.map(({ id, name }) => ({ id, name })), departments };
+    },
+    sendMeetingInvite(sender, room, target) {
+      const online = target?.kind === 'all' ? new Set([...presenceConnections]
+        .filter(([socket]) => socket.readyState === 1)
+        .map(([, connection]) => connection.id.toLowerCase())) : null;
+      const recipients = meetingInviteAccounts(sender).filter(entry => {
+        if (target?.kind === 'all') return online.has(entry.id.toLowerCase());
+        if (target?.kind === 'department') return Boolean(entry.department && entry.department === target.value);
+        return target?.kind === 'user' && entry.id === target.value;
+      });
+      if (!recipients.length) return 0;
+      const insert = db.prepare('INSERT INTO chat_messages(sender,recipient,body,created_at) VALUES (?,?,?,?)');
+      const createdAt = new Date().toISOString();
+      const body = '视频会议邀请\n/workspace.html?view=meeting&room=' + room;
+      transaction(db, () => {
+        for (const recipient of recipients) insert.run(sender, recipient.id, body, createdAt);
+      });
+      return recipients.length;
+    },
     renameAccount(oldId, newId) {
       transaction(db, () => {
         db.prepare('UPDATE chat_messages SET sender=? WHERE sender=?').run(newId, oldId);
