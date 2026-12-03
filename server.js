@@ -834,6 +834,21 @@ function chatDirectoryPeople() {
 const chatAccounts = registerDirectChat(app, db, DATA, requireUser, chatDirectoryPeople,
   (people, accountId) => deviceAccountPerson({ people }, accountId), sendStoredFile);
 
+app.get('/api/meetings', requireUser, (req, res) => {
+  res.set('Cache-Control', 'no-store').json({
+    users: chatAccounts.meetingInviteUsers(req.user.id),
+    invitations: chatAccounts.meetingInvitations(req.user.id)
+  });
+});
+
+app.post('/api/meetings', requireUser, (req, res) => {
+  const origin = req.get('origin');
+  if (origin && origin !== req.protocol + '://' + req.get('host')) return res.sendStatus(403);
+  const room = chatAccounts.createMeeting(req.user.id, req.body?.users);
+  if (!room) return res.status(400).json({ error: '部分受邀用户已不可用，请重新选择。' });
+  res.status(201).json({ room });
+});
+
 app.get('/api/meeting-config', requireUser, (req, res) => {
   res.set('Cache-Control', 'no-store').json({ iceServers: meetingIceServers });
 });

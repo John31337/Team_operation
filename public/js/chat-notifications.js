@@ -17,6 +17,30 @@
     return supported && preference !== 'off' && Notification.permission === 'granted';
   }
 
+  window.showChatCallNotification = (id, caller) => {
+    if (!isEnabled()) return;
+    try {
+      const popup = new Notification(window.t('语音来电'), {
+        body: caller,
+        icon: '/favicon.svg',
+        tag: 'zoo-voice-call-' + id,
+        requireInteraction: true
+      });
+      openPopups.add(popup);
+      popup.onclose = () => openPopups.delete(popup);
+      popup.onclick = () => {
+        popup.close();
+        window.focus();
+      };
+      return () => {
+        openPopups.delete(popup);
+        popup.close();
+      };
+    } catch {
+      // The in-page call dialog is still available.
+    }
+  };
+
   function setPreference(value) {
     localPreference = value;
     try { localStorage.setItem(preferenceKey, value); }

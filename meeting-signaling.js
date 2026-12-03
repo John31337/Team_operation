@@ -15,9 +15,13 @@ export function createMeetingSignaling(currentUser, invitations) {
   const rooms = new Map();
 
   signaling.on('connection', (socket, request, roomId, user) => {
-    const state = rooms.get(roomId) || { members: new Map(), presenter: null };
-    const room = state.members;
     socket.on('error', () => socket.terminate());
+    const record = invitations?.meetingRoom(roomId);
+    if (record?.closedAt) return socket.close(4006, 'Meeting ended');
+    if (invitations && !invitations.canJoinMeeting(roomId, user.id)) return socket.close(4005, 'Invitation required');
+    const state = rooms.get(roomId) || { members: new Map(), presenter: null, owner: record?.owner || user.id };
+    const isHost = (record?.owner || state.owner).toLowerCase() === user.id.toLowerCase();
+    const room = state.members;
     if (room.size >= 6) return socket.close(4001, 'Room full');
 
     const member = { id: randomUUID(), name: user.id };
@@ -26,11 +30,11 @@ export function createMeetingSignaling(currentUser, invitations) {
     socket.alive = true;
     socket.on('pong', () => { socket.alive = true; });
     send(socket, {
-      type: 'joined', self: member.id, presenter: state.presenter,
+      type: 'joined', self: member.id, presenter: state.presenter, isHost,
       members: [...room.values()].map(entry => entry.member)
     });
     for (const entry of room.values()) send(entry.socket, { type: 'member', member });
-    const entry = { member, socket, relays: new Set(), frameTimes: new Map() };
+    const entry = { member, socket, isHost, relays: new Set(), frameTimes: new Map() };
     room.set(member.id, entry);
     rooms.set(roomId, state);
 
@@ -67,20 +71,6 @@ export function createMeetingSignaling(currentUser, invitations) {
       let message;
       try { message = JSON.parse(data.toString()); } catch { return; }
       if (!message || typeof message !== 'object') return;
-      if (message.type === 'invite-options' && invitations) {
-        send(socket, { type: 'invite-options', ...invitations.meetingInviteOptions(user.id) });
-        return;
-      }
-      if (message.type === 'send-invite' && invitations) {
-        try {
-          const count = invitations.sendMeetingInvite(user.id, roomId, message.target);
-          send(socket, { type: 'invite-result', count });
-        } catch (error) {
-          console.error('Meeting invite could not be saved:', error);
-          send(socket, { type: 'invite-result', error: '发送邀请失败，请重试。' });
-        }
-        return;
-      }
       if (message.type === 'screen-start') {
         if (!state.presenter) setPresenter(member);
         else send(socket, { type: 'screen-state', presenter: state.presenter });
@@ -111,7 +101,15 @@ export function createMeetingSignaling(currentUser, invitations) {
     });
 
     socket.on('close', () => {
-      room.delete(member.id);
+      if (!room.delete(member.id)) return;
+      if (isHost && ![...room.values()].some(participant => participant.isHost)) {
+        invitations?.endMeeting(roomId, state.owner);
+        rooms.delete(roomId);
+        const remaining = [...room.values()];
+        room.clear();
+        for (const participant of remaining) participant.socket.close(4006, 'Meeting ended');
+        return;
+      }
       if (state.presenter?.id === member.id) setPresenter(null);
       if (!room.size) rooms.delete(roomId);
       for (const remaining of room.values()) {

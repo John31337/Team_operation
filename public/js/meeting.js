@@ -2,13 +2,14 @@
   const roomPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
   const params = new URLSearchParams(location.search);
   const panel = document.getElementById('view-meeting');
-  const join = document.getElementById('meetingJoin');
+  const lobby = document.getElementById('meetingLobby');
+  const createForm = document.getElementById('meetingCreateForm');
+  const createButton = document.getElementById('meetingCreate');
+  const invitees = document.getElementById('meetingInvitees');
+  const invitations = document.getElementById('meetingInvitations');
+  const invitationsStatus = document.getElementById('meetingInvitationsStatus');
   const leave = document.getElementById('meetingLeave');
   const invite = document.getElementById('meetingInvite');
-  const inviteForm = document.getElementById('meetingInviteForm');
-  const inviteTarget = document.getElementById('meetingInviteTarget');
-  const sendInvite = document.getElementById('meetingSendInvite');
-  const inviteStatus = document.getElementById('meetingInviteStatus');
   const play = document.getElementById('meetingPlay');
   const share = document.getElementById('meetingScreenShare');
   const sharedScreen = document.getElementById('meetingScreen');
@@ -29,11 +30,17 @@
   let wasOpen = false;
   let initialized = false;
   let activeCall;
+  let starting = false;
+  let supportsMeetings = false;
+  let lobbyLoaded = false;
+  let lobbyLoading = false;
+  let usersKey;
+  let invitationsKey;
   const showStatus = message => { statusLine.textContent = message; };
 
-  function meetingUrl() {
+  function meetingUrl(target = room) {
     const url = new URL('/workspace.html?view=meeting', location.href);
-    if (room) url.searchParams.set('room', room);
+    if (target) url.searchParams.set('room', target);
     return url;
   }
 
@@ -45,37 +52,98 @@
       url.searchParams.set('view', 'meeting');
       url.searchParams.delete('contact');
       url.searchParams.delete('group');
-      if (room || requestedRoom !== null) url.searchParams.set('room', room);
+      if (room) url.searchParams.set('room', room);
+      else url.searchParams.delete('room');
     } else {
       if (url.searchParams.get('view') === 'meeting') url.searchParams.delete('view');
       url.searchParams.delete('room');
     }
     if (url.href !== location.href) history.replaceState(null, '', url);
+    const justOpened = open && !wasOpen;
     wasOpen = open;
     if (open && !initialized) {
       initialized = true;
-      updateControls();
-      if (requestedRoom !== null && !roomPattern.test(room)) {
-        showStatus('会议链接无效，请向发起人索取正确的链接。');
-      } else if (!window.isSecureContext) {
+      if (!window.isSecureContext) {
         showStatus('请通过 HTTPS 地址打开会议。仅在本机测试时，可使用 localhost。');
       } else if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
         showStatus('此浏览器不支持视频会议，请换用其他浏览器。');
       } else {
-        join.disabled = false;
-        showStatus('加入后可按需开启麦克风和摄像头。');
+        supportsMeetings = true;
+        if (requestedRoom !== null && !roomPattern.test(room)) {
+          showStatus('会议链接无效，请向发起人索取正确的链接。');
+        } else {
+          showStatus('加入后可按需开启麦克风和摄像头。');
+        }
       }
+      updateControls();
+    }
+    if (justOpened) void loadLobby();
+  }
+
+  async function loadLobby() {
+    if (lobbyLoading || activeCall || !wasOpen) return;
+    lobbyLoading = true;
+    try {
+      const response = await fetch('/api/meetings', { cache: 'no-store' });
+      if (response.status === 401) return login();
+      if (!response.ok) throw new Error('Meeting lobby unavailable');
+      const data = await response.json();
+
+      const nextUsersKey = JSON.stringify(data.users);
+      if (usersKey !== nextUsersKey) {
+        usersKey = nextUsersKey;
+        const checked = new Set([...invitees.querySelectorAll('input:checked')].map(input => input.value));
+        invitees.replaceChildren(...data.users.map(({ id, name }) => {
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.name = 'users';
+          input.value = id;
+          input.checked = checked.has(id);
+          const label = document.createElement('label');
+          label.setAttribute('data-i18n-preserve', '');
+          label.append(input, name === id ? id : name + '（' + id + '）');
+          return label;
+        }));
+      }
+
+      const nextInvitationsKey = JSON.stringify(data.invitations);
+      if (invitationsKey !== nextInvitationsKey) {
+        invitationsKey = nextInvitationsKey;
+        invitations.replaceChildren(...data.invitations.map(({ id, owner, createdAt }) => {
+          const row = document.createElement('li');
+          const ownerName = document.createElement('span');
+          ownerName.setAttribute('data-i18n-preserve', '');
+          ownerName.textContent = owner;
+          const time = document.createElement('time');
+          time.dateTime = createdAt;
+          time.dataset.chatTimestamp = '';
+          const link = document.createElement('a');
+          link.href = meetingUrl(id).href;
+          link.textContent = '加入会议';
+          link.onclick = event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            void start(id);
+          };
+          row.append(ownerName, time, link);
+          return row;
+        }));
+      }
+      invitationsStatus.textContent = data.invitations.length ? '' : '暂无会议邀请。';
+      lobbyLoaded = true;
+    } catch {
+      invitationsStatus.textContent = '无法读取会议邀请，请重试。';
+    } finally {
+      lobbyLoading = false;
+      updateControls();
     }
   }
 
   function updateControls() {
     const connected = Boolean(activeCall?.joined);
-    join.hidden = Boolean(activeCall);
-    join.textContent = room ? '加入会议' : '创建会议';
+    lobby.hidden = Boolean(activeCall);
+    createButton.disabled = !supportsMeetings || !lobbyLoaded || starting;
     invite.hidden = !connected;
-    inviteForm.hidden = !connected;
-    inviteTarget.disabled = !activeCall?.inviteOptionsReady || Boolean(activeCall.inviteSending);
-    sendInvite.disabled = inviteTarget.disabled || !inviteTarget.value;
     leave.hidden = !activeCall;
     const presenter = activeCall?.presenter;
     const sharing = Boolean(presenter && presenter.id === activeCall.self);
@@ -108,54 +176,6 @@
       call.socket.send(JSON.stringify({ to, ...signal }));
     }
   }
-
-  function showInviteOptions(call, { users, departments }) {
-    const options = [new Option('请选择邀请对象', '')];
-    if (users.length) options.push(new Option('所有在线用户', 'all'));
-    if (departments.length) {
-      const group = document.createElement('optgroup');
-      group.label = '部门';
-      for (const department of departments) {
-        const option = new Option(department, 'department:' + department);
-        option.setAttribute('data-i18n-preserve', '');
-        group.append(option);
-      }
-      options.push(group);
-    }
-    if (users.length) {
-      const group = document.createElement('optgroup');
-      group.label = '用户';
-      for (const { id, name } of users) {
-        const option = new Option(name === id ? id : name + '（' + id + '）', 'user:' + id);
-        option.setAttribute('data-i18n-preserve', '');
-        group.append(option);
-      }
-      options.push(group);
-    }
-    inviteTarget.replaceChildren(...options);
-    inviteTarget.value = '';
-    call.inviteOptionsReady = users.length > 0;
-    inviteStatus.textContent = users.length ? '' : '暂无可邀请的用户。';
-    updateControls();
-  }
-
-  inviteTarget.onchange = () => {
-    inviteStatus.textContent = '';
-    updateControls();
-  };
-  inviteForm.onsubmit = event => {
-    event.preventDefault();
-    const call = activeCall;
-    if (!call?.joined || sendInvite.disabled || call.socket.readyState !== WebSocket.OPEN) return;
-    const selection = inviteTarget.value;
-    const separator = selection.indexOf(':');
-    const target = separator < 0 ? { kind: selection }
-      : { kind: selection.slice(0, separator), value: selection.slice(separator + 1) };
-    call.inviteSending = true;
-    inviteStatus.textContent = '正在发送邀请…';
-    updateControls();
-    send(call, undefined, { type: 'send-invite', target });
-  };
 
   function sendRelayFrame(call, kind, payload = new Uint8Array()) {
     if (activeCall !== call || call.socket.readyState !== WebSocket.OPEN ||
@@ -494,9 +514,9 @@
     if (activeCall !== call) return;
     if (message.type === 'joined') {
       call.joined = true;
+      call.isHost = message.isHost;
       call.self = message.self;
       updatePresenter(call, message.presenter);
-      send(call, undefined, { type: 'invite-options' });
       for (const member of message.members) {
         if (activeCall !== call) return;
         const peer = addPeer(call, member);
@@ -518,16 +538,6 @@
         syncRelayMedia(call);
         syncMeetingScreen(call);
       }
-    } else if (message.type === 'invite-options') {
-      showInviteOptions(call, message);
-      return;
-    } else if (message.type === 'invite-result') {
-      call.inviteSending = false;
-      inviteStatus.textContent = message.error || (message.count
-        ? `已向 ${message.count} 位用户发送邀请。` : inviteTarget.value === 'all' ? '当前没有其他在线用户。' : '没有符合条件的收件人。');
-      if (message.count) inviteTarget.value = '';
-      updateControls();
-      return;
     } else if (message.type === 'screen-state') {
       updatePresenter(call, message.presenter);
       return;
@@ -589,11 +599,10 @@
     for (const track of call.tracks.values()) track.stop();
     participants.replaceChildren();
     inviteFallback.hidden = true;
-    inviteTarget.value = '';
-    inviteStatus.textContent = '';
     play.hidden = true;
     updateControls();
     showStatus(message);
+    void loadLobby();
   }
 
   function login() {
@@ -610,9 +619,15 @@
     return response.json();
   }
 
-  async function start() {
-    join.disabled = true;
-    showStatus('正在加入会议…');
+  async function start(targetRoom, selectedUsers) {
+    if (activeCall || starting || !supportsMeetings) return;
+    starting = true;
+    if (targetRoom && roomPattern.test(targetRoom)) {
+      room = targetRoom;
+      if (wasOpen) syncLocation();
+    }
+    updateControls();
+    showStatus(selectedUsers ? '正在创建会议…' : '正在加入会议…');
     let audioContext;
     try {
       if (window.AudioContext) {
@@ -628,10 +643,26 @@
         void audioContext?.close().catch(() => {});
         return;
       }
-      if (!room) {
-        room = crypto.randomUUID();
-        if (!panel.classList.contains('hidden')) syncLocation();
+      if (selectedUsers) {
+        const response = await fetch('/api/meetings', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ users: selectedUsers })
+        });
+        if (response.status === 401) {
+          void audioContext?.close().catch(() => {});
+          login();
+          return;
+        }
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.error || '无法创建会议，请重试。');
+        }
+        targetRoom = (await response.json()).room;
+        createForm.reset();
       }
+      if (!roomPattern.test(targetRoom || '')) throw new Error('会议链接无效，请向发起人索取正确的链接。');
+      room = targetRoom;
+      if (wasOpen) syncLocation();
       const socketUrl = new URL('/api/meeting-signal', location.href);
       socketUrl.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
       socketUrl.searchParams.set('room', room);
@@ -659,15 +690,22 @@
           login();
         } else if (event.code === 4001) {
           finish('会议已满，最多 6 人。');
+        } else if (event.code === 4005) {
+          finish('只有受邀用户可以加入此会议。');
+        } else if (event.code === 4006) {
+          room = '';
+          if (wasOpen) syncLocation();
+          finish('会议已结束。');
         } else {
           finish('会议连接已断开，请重新加入。');
         }
       };
-    } catch {
+    } catch (error) {
       void audioContext?.close().catch(() => {});
-      showStatus('无法连接会议服务，请重试。');
+      showStatus(error.message || '无法连接会议服务，请重试。');
     } finally {
-      join.disabled = false;
+      starting = false;
+      updateControls();
     }
   }
 
@@ -713,8 +751,17 @@
     }
   }
 
-  join.onclick = start;
-  leave.onclick = () => finish('已离开会议。');
+  createForm.onsubmit = event => {
+    event.preventDefault();
+    if (!createButton.disabled) void start(null, new FormData(createForm).getAll('users'));
+  };
+  leave.onclick = () => {
+    if (activeCall?.isHost) {
+      room = '';
+      if (wasOpen) syncLocation();
+    }
+    finish('已离开会议。');
+  };
   for (const kind of Object.keys(controls)) controls[kind].button.onclick = () => toggleTrack(kind);
   invite.onclick = async () => {
     try {
@@ -736,9 +783,14 @@
     ]);
     play.hidden = results.every(result => result.status === 'fulfilled');
   };
-  window.addEventListener('pagehide', () => finish('已离开会议。'));
+  window.addEventListener('pagehide', () => {
+    wasOpen = false;
+    finish('已离开会议。');
+  });
+  setInterval(() => { if (!document.hidden) void loadLobby(); }, 5_000);
 
   new MutationObserver(syncLocation).observe(panel, { attributes: true, attributeFilter: ['class'] });
   if (fromInvite) window.goToView('meeting');
   syncLocation();
+  if (fromInvite && roomPattern.test(room)) void start(room);
 })();

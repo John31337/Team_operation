@@ -12,12 +12,12 @@
   <link rel="stylesheet" href="/css/device-editor.css?v=78" />
 
   <link rel="stylesheet" href="/css/chat.css?v=25">
-  <link rel="stylesheet" href="/css/meeting.css?v=8">
-  <script src="/js/meeting.js?v=10" defer></script>
+  <link rel="stylesheet" href="/css/meeting.css?v=10">
+  <script src="/js/meeting.js?v=13" defer></script>
   <script src="/js/chat.js?v=24" defer></script>
-  <script src="/js/chat-voice.js?v=7" defer></script>
+  <script src="/js/chat-voice.js?v=8" defer></script>
   <script src="/js/chat-unread.js?v=2" defer></script>
-  <script src="/js/chat-notifications.js?v=4" defer></script>
+  <script src="/js/chat-notifications.js?v=6" defer></script>
 </head>
 <body>
 <div class="app">
@@ -71,22 +71,27 @@
           <button id="meetingInvite" class="btn btn-secondary" type="button" hidden>复制邀请链接</button>
         </div>
         <div class="content-panel meeting-panel">
+          <div id="meetingLobby" class="meeting-lobby">
+            <form id="meetingCreateForm" class="meeting-create-form">
+              <fieldset>
+                <legend>选择可加入的用户</legend>
+                <div id="meetingInvitees" class="meeting-invitees"></div>
+              </fieldset>
+              <button id="meetingCreate" class="btn btn-primary" type="submit" disabled>创建会议并邀请</button>
+            </form>
+            <section aria-labelledby="meetingInvitationsTitle">
+              <h2 id="meetingInvitationsTitle">收到的会议邀请</h2>
+              <p id="meetingInvitationsStatus" class="subtitle" role="status"></p>
+              <ul id="meetingInvitations" class="meeting-invitations"></ul>
+            </section>
+          </div>
           <div class="meeting-controls" role="group" aria-label="会议控制">
-            <button id="meetingJoin" class="btn btn-primary" type="button" disabled>创建会议</button>
             <button id="meetingMicrophone" class="btn btn-secondary" type="button" hidden aria-pressed="false">开启麦克风</button>
             <button id="meetingScreenShare" class="btn btn-secondary" type="button" hidden>共享屏幕</button>
             <button id="meetingCamera" class="btn btn-secondary" type="button" hidden aria-pressed="false">开启摄像头</button>
             <button id="meetingPlay" class="btn btn-secondary" type="button" hidden>播放参会音视频</button>
             <button id="meetingLeave" class="btn btn-secondary" type="button" hidden>离开会议</button>
           </div>
-          <form id="meetingInviteForm" class="meeting-invite-form" hidden>
-            <label for="meetingInviteTarget">邀请对象</label>
-            <select id="meetingInviteTarget" class="filter-select" required>
-              <option value="">请选择邀请对象</option>
-            </select>
-            <button id="meetingSendInvite" class="btn btn-primary" type="submit" disabled>发送邀请</button>
-            <span id="meetingInviteStatus" role="status"></span>
-          </form>
           <label id="meetingInviteFallback" hidden>邀请链接 <input id="meetingInviteUrl" type="url" readonly></label>
           <p id="meetingStatus" class="subtitle" role="status"></p>
           <figure class="meeting-screen" id="meetingScreen" hidden>
@@ -218,7 +223,7 @@
   <audio id="voiceCallAudio" autoplay></audio>
 </dialog>
 <div id="modalRoot"></div><div id="toastRoot" aria-live="polite"></div>
-<script src="/js/i18n.js?v=31"></script>
+<script src="/js/i18n.js?v=34"></script>
 <script src="/js/icons.js?v=129"></script>
 <script src="/js/workspace-core.js?v=169"></script>
 <script src="/js/project-requirements.js?v=115"></script>

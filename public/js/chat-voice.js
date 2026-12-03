@@ -62,6 +62,7 @@
   function release(call, notice) {
     if (current !== call) return;
     current = undefined;
+    call.closeNotification?.();
     clearTimeout(call.timeout);
     clearTimeout(call.relayTimer);
     clearInterval(call.frameTimer);
@@ -562,6 +563,7 @@
       const mode = Object.hasOwn(labels, message.mode) ? message.mode : 'voice';
       current = { id: message.id, name: message.from, mode, controller: new AbortController() };
       show(current, `邀请你进行${labels[mode]}`, true);
+      if (mode === 'voice') current.closeNotification = window.showChatCallNotification?.(message.id, message.from);
       return;
     }
     if (message.type === 'outgoing' || message.type === 'invite-failed') {
@@ -631,6 +633,8 @@
   accept.onclick = async () => {
     const call = current;
     if (!call || accept.hidden) return;
+    call.closeNotification?.();
+    call.closeNotification = undefined;
     show(call, call.mode === 'screen' ? '正在接听屏幕共享…' : '正在准备通话设备…');
     if (await prepare(call) && !send({ type: 'accept', id: call.id })) fail(call, messages.disconnected);
   };

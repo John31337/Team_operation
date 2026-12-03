@@ -55,12 +55,28 @@
   background: #0b1220;
 }
 
-.meeting-invite-form {
+.meeting-lobby {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 18px;
+  margin-bottom: 14px;
+}
+.meeting-lobby > * {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.meeting-lobby h2, .meeting-create-form legend { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
+.meeting-create-form fieldset { min-width: 0; margin: 0 0 12px; border: 0; padding: 0; }
+.meeting-invitees, .meeting-invitations { max-height: 240px; overflow: auto; }
+.meeting-invitees label, .meeting-invitations li {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 14px;
+  gap: 8px;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
 }
-#meetingInviteTarget { max-width: min(100%, 340px); }
-#meetingInviteStatus { color: var(--muted); font-size: 13px; }
+.meeting-invitations { margin: 0; padding: 0; list-style: none; }
+.meeting-invitations li { justify-content: space-between; flex-wrap: wrap; }
+.meeting-invitations a { white-space: nowrap; }

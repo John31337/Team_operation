@@ -391,6 +391,15 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
       through_id INTEGER NOT NULL,
       PRIMARY KEY(user_id,contact_id)
     );
+    CREATE TABLE IF NOT EXISTS meeting_rooms (
+      id TEXT PRIMARY KEY, owner TEXT NOT NULL COLLATE NOCASE, created_at TEXT NOT NULL, closed_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS meeting_room_members (
+      room_id TEXT NOT NULL REFERENCES meeting_rooms(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL COLLATE NOCASE,
+      PRIMARY KEY(room_id,user_id)
+    );
+    CREATE INDEX IF NOT EXISTS meeting_room_members_user ON meeting_room_members(user_id,room_id);
     CREATE TABLE IF NOT EXISTS chat_messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       sender TEXT NOT NULL COLLATE NOCASE,
@@ -409,6 +418,9 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
     DROP INDEX IF EXISTS chat_private_activity;
     DROP INDEX IF EXISTS chat_group_activity;
   `);
+  if (!db.prepare('PRAGMA table_info(meeting_rooms)').all().some(column => column.name === 'closed_at')) {
+    db.exec('ALTER TABLE meeting_rooms ADD COLUMN closed_at TEXT');
+  }
   const messageColumns = new Set(db.prepare('PRAGMA table_info(chat_messages)').all().map(column => column.name));
   if (!messageColumns.has('local_path')) {
     db.exec('ALTER TABLE chat_messages ADD COLUMN local_path TEXT');
@@ -856,33 +868,56 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
     const people = getPeople();
     return activeInviteAccounts.all().filter(({ id }) => id.toLowerCase() !== sender.toLowerCase()).map(({ id }) => {
       const person = accountPerson(people, id);
-      return { id, name: String(person?.name || '').trim() || id, department: String(person?.department || '').trim() };
+      return { id, name: String(person?.name || '').trim() || id };
     });
   }
 
+  const registeredMeeting = db.prepare('SELECT owner, closed_at AS closedAt FROM meeting_rooms WHERE id=?');
+  const meetingMember = db.prepare('SELECT 1 FROM meeting_room_members WHERE room_id=? AND user_id=?');
+  const insertMeetingChat = db.prepare('INSERT INTO chat_messages(sender,recipient,body,created_at) VALUES (?,?,?,?)');
+
+  function writeMeetingInvites(sender, room, recipients, createdAt) {
+    const body = '视频会议邀请\n/workspace.html?view=meeting&room=' + room;
+    for (const { id } of recipients) insertMeetingChat.run(sender, id, body, createdAt);
+  }
+
   return {
-    meetingInviteOptions(sender) {
-      const accounts = meetingInviteAccounts(sender);
-      const departments = [...new Set(accounts.map(entry => entry.department).filter(Boolean))].sort();
-      return { users: accounts.map(({ id, name }) => ({ id, name })), departments };
+    meetingInviteUsers(sender) {
+      return meetingInviteAccounts(sender).map(({ id, name }) => ({ id, name }));
     },
-    sendMeetingInvite(sender, room, target) {
-      const online = target?.kind === 'all' ? new Set([...presenceConnections]
-        .filter(([socket]) => socket.readyState === 1)
-        .map(([, connection]) => connection.id.toLowerCase())) : null;
-      const recipients = meetingInviteAccounts(sender).filter(entry => {
-        if (target?.kind === 'all') return online.has(entry.id.toLowerCase());
-        if (target?.kind === 'department') return Boolean(entry.department && entry.department === target.value);
-        return target?.kind === 'user' && entry.id === target.value;
-      });
-      if (!recipients.length) return 0;
-      const insert = db.prepare('INSERT INTO chat_messages(sender,recipient,body,created_at) VALUES (?,?,?,?)');
+    createMeeting(sender, selected) {
+      if (!Array.isArray(selected) || selected.some(id => typeof id !== 'string')) return null;
+      const requested = new Set(selected);
+      const recipients = meetingInviteAccounts(sender).filter(entry => requested.has(entry.id));
+      if (recipients.length !== requested.size) return null;
+      const room = randomUUID();
       const createdAt = new Date().toISOString();
-      const body = '视频会议邀请\n/workspace.html?view=meeting&room=' + room;
       transaction(db, () => {
-        for (const recipient of recipients) insert.run(sender, recipient.id, body, createdAt);
+        db.prepare('INSERT INTO meeting_rooms(id,owner,created_at) VALUES (?,?,?)').run(room, sender, createdAt);
+        const add = db.prepare('INSERT INTO meeting_room_members(room_id,user_id) VALUES (?,?)');
+        add.run(room, sender);
+        for (const { id } of recipients) add.run(room, id);
+        writeMeetingInvites(sender, room, recipients, createdAt);
       });
-      return recipients.length;
+      return room;
+    },
+    meetingInvitations(user) {
+      return db.prepare(`SELECT room.id,room.owner,room.created_at AS createdAt
+        FROM meeting_room_members member JOIN meeting_rooms room ON room.id=member.room_id
+        WHERE member.user_id=? AND room.owner<>? AND room.closed_at IS NULL ORDER BY room.created_at DESC,room.id DESC LIMIT 50`).all(user, user);
+    },
+    meetingRoom(room) {
+      return registeredMeeting.get(room);
+    },
+    canJoinMeeting(room, user) {
+      const record = registeredMeeting.get(room);
+      return !record || (!record.closedAt && Boolean(meetingMember.get(room, user)));
+    },
+    endMeeting(room, owner) {
+      const now = new Date().toISOString();
+      db.prepare(`INSERT INTO meeting_rooms(id,owner,created_at,closed_at) VALUES (?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET closed_at=excluded.closed_at WHERE closed_at IS NULL`)
+        .run(room, owner, now, now);
     },
     renameAccount(oldId, newId) {
       transaction(db, () => {
@@ -890,6 +925,8 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
         db.prepare('UPDATE chat_messages SET recipient=? WHERE recipient=?').run(newId, oldId);
         db.prepare('UPDATE chat_groups SET owner=? WHERE owner=?').run(newId, oldId);
         db.prepare('UPDATE chat_members SET user_id=? WHERE user_id=?').run(newId, oldId);
+        db.prepare('UPDATE meeting_rooms SET owner=? WHERE owner=?').run(newId, oldId);
+        db.prepare('UPDATE meeting_room_members SET user_id=? WHERE user_id=?').run(newId, oldId);
       });
       for (const connection of presenceConnections.values()) if (connection.id === oldId) connection.id = newId;
     },
@@ -907,6 +944,7 @@ export function registerDirectChat(app, workspaceDb, dataDir, requireUser, getPe
         db.prepare('DELETE FROM chat_messages WHERE group_id IS NULL AND (sender=? OR recipient=?)').run(id, id);
         db.prepare('UPDATE chat_messages SET sender=? WHERE sender=?').run('已删除账号 ' + id, id);
         db.prepare('DELETE FROM chat_members WHERE user_id=?').run(id);
+        db.prepare('DELETE FROM meeting_room_members WHERE user_id=?').run(id);
         db.prepare(`UPDATE chat_groups SET owner=(SELECT user_id FROM chat_members WHERE group_id=chat_groups.id ORDER BY user_id LIMIT 1)
           WHERE owner=?`).run(id);
         return files;
